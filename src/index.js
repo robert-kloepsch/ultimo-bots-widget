@@ -2688,6 +2688,9 @@ async function initializeChatWidget() {
   const fileText            = FILE_TEXT[String(resolveVisitorLanguage())] || FILE_TEXT.en;
   const fileNoticeText      = String(widgetConfig.attachments_notice || '').trim() || fileText.notice;
   const inputField          = voiceInput || filesOn;
+  // Page context (backend agent_studio/page_context.py): with the agent's switch on, every message carries the page's
+  // address (no query, no #: those can hold personal data) and title. Off: nothing about the page is sent.
+  const pageContextOn       = widgetConfig.page_context === true;
   const customBrandingText  = (widgetConfig.custom_branding_text || '').trim();
   const customBrandingTextHtml = customBrandingText
     .replace(/&/g, '&amp;').replace(/</g, '&lt;')
@@ -5922,6 +5925,22 @@ function toggleMenu(open) {
     }
   }
 
+  // "&page_url=…&page_title=…" for the AI answer, or '' (switch off). Read at send time, so a single-page site
+  // (Wix, Webflow, Shopify themes with page transitions) always reports the page the visitor is on now.
+  function pageContextParams() {
+    if (!pageContextOn) return '';
+    try {
+      const url = (window.location.origin + window.location.pathname).slice(0, 500);
+      if (!/^https?:\/\//i.test(url)) return '';
+      let title = document.title || '';
+      if (titleFlashText && title === titleFlashText) title = titleFlashOriginal || ''; // our unread blink
+      title = title.replace(/\s+/g, ' ').trim().slice(0, 150);
+      return `&page_url=${encodeURIComponent(url)}&page_title=${encodeURIComponent(title)}`;
+    } catch {
+      return '';
+    }
+  }
+
   async function sendMessage() {
     if (isBusy) return;
 
@@ -6024,7 +6043,7 @@ function toggleMenu(open) {
     const url =
       `https://portal.ultimo-bots.com/api/chatbot_response?` +
       `user_input=${encodeURIComponent(message)}` +
-      `&session_id=${sessionId}&bot_id=${botId}&language=english${fileParam}`;
+      `&session_id=${sessionId}&bot_id=${botId}&language=english${fileParam}${pageContextParams()}`;
 
     const finish = () => {
       setLoading(false);
