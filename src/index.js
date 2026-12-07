@@ -574,6 +574,33 @@ async function initializeChatWidget() {
       pointer-events: none;
       transition: transform 0.3s ease, opacity 0.3s ease;
     }
+    .saicf-bubble { width: 62%; height: 62%; display: block; overflow: visible; margin-top: 2px; }
+    .saicf-bubble-core, .saicf-bubble-dot, .saicf-bubble-hop { transform-box: fill-box; transform-origin: center; }
+    .saicf-bubble-core { transition: transform .26s cubic-bezier(.22, 1, .36, 1), opacity .2s ease-out; }
+    .saicf-bubble-dot {
+      opacity: 0;
+      transform: scale(.3);
+      transition: transform .18s ease-in, opacity .14s ease-in;
+    }
+    @media (hover: hover) {
+      .saicf-default-icon:not(.saicf-icon-open):hover .saicf-bubble-core { transform: scale(.55); opacity: 0; }
+      .saicf-default-icon:not(.saicf-icon-open):hover .saicf-bubble-dot {
+        opacity: 1;
+        transform: none;
+        transition: transform .32s cubic-bezier(.34, 1.56, .64, 1) .06s, opacity .16s ease-out .06s;
+      }
+      .saicf-default-icon:not(.saicf-icon-open):hover .saicf-bubble-hop { animation: saicf-bubble-hop .5s cubic-bezier(.45, 0, .3, 1) .14s 3 both; }
+      .saicf-default-icon:not(.saicf-icon-open):hover .saicf-bubble-hop:nth-child(2) { animation-delay: .23s; }
+      .saicf-default-icon:not(.saicf-icon-open):hover .saicf-bubble-hop:nth-child(3) { animation-delay: .32s; }
+    }
+    @keyframes saicf-bubble-hop {
+      0%, 60%, 100% { transform: translateY(0); }
+      30% { transform: translateY(-1.7px); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .saicf-bubble-hop { animation: none !important; }
+      .saicf-bubble-core, .saicf-bubble-dot { transition: opacity .2s ease !important; transform: none !important; }
+    }
     .saicf-chat-widget-icon.saicf-icon-open .saicf-icon-face {
       opacity: 0;
       transform: rotate(90deg);
@@ -2782,13 +2809,21 @@ async function initializeChatWidget() {
       </div>
     `;
   } else {
+    // Default launcher icon (our own drawing): a white speech bubble whose inside is the button colour at rest. On
+    // hover (mouse only) the inside turns white and three dots in the button colour hop in a short wave, then rest;
+    // leaving brings the dark inside back. Custom icon images keep their look.
+    chatWidgetIcon.classList.add('saicf-default-icon');
     chatWidgetIcon.innerHTML = `
 <div class="saicf-icon-face">
-<div style="display:flex; justify-content:center; align-items:center; background-color: transparent; padding-top: 3px">
-  <svg xmlns="http://www.w3.org/2000/svg" width="65%" viewBox="0 0 24 24" fill="currentColor" class="size-6">
-    <path fill-rule="evenodd" d="M12 2.25c-2.429 0-4.817.178-7.152.521C2.87 3.061 1.5 4.795 1.5 6.741v6.018c0 1.946 1.37 3.68 3.348 3.97.877.129 1.761.234 2.652.316V21a.75.75 0 0 0 1.28.53l4.184-4.183a.39.39 0 0 1 .266-.112c2.006-.05 3.982-.22 5.922-.506 1.978-.29 3.348-2.023 3.348-3.97V6.741c0-1.947-1.37-3.68-3.348-3.97A49.145 49.145 0 0 0 12 2.25ZM8.25 8.625a1.125 1.125 0 1 0 0 2.25 1.125 1.125 0 0 0 0-2.25Zm2.625 1.125a1.125 1.125 0 1 1 2.25 0 1.125 1.125 0 0 1-2.25 0Zm4.875-1.125a1.125 1.125 0 1 0 0 2.25 1.125 1.125 0 0 0 0-2.25Z" clip-rule="evenodd" />
+  <svg class="saicf-bubble" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" aria-hidden="true">
+    <path fill="currentColor" d="M6.6 3.2h10.8a4.4 4.4 0 0 1 4.4 4.4v5.6a4.4 4.4 0 0 1-4.4 4.4h-5.1l-4 3.45a.7.7 0 0 1-1.15-.53V17.6h-.55a4.4 4.4 0 0 1-4.4-4.4V7.6a4.4 4.4 0 0 1 4.4-4.4Z"/>
+    <rect class="saicf-bubble-core" x="5.4" y="6.4" width="13.2" height="8" rx="2.1" fill="${themeColor}"/>
+    <g fill="${themeColor}">
+      <g class="saicf-bubble-hop"><circle class="saicf-bubble-dot" cx="8.4" cy="10.4" r="1.3"/></g>
+      <g class="saicf-bubble-hop"><circle class="saicf-bubble-dot" cx="12" cy="10.4" r="1.3"/></g>
+      <g class="saicf-bubble-hop"><circle class="saicf-bubble-dot" cx="15.6" cy="10.4" r="1.3"/></g>
+    </g>
   </svg>
-</div>
 </div>
 `;
   }
@@ -5789,9 +5824,10 @@ function toggleMenu(open) {
     if (horizontalAlignment === 'left') teaser.classList.add('align-left');
     if (verticalAlignment === 'elevated') teaser.classList.add('elevated');
     teaser.innerHTML = `
+      <div class="saicf-teaser-zone" aria-hidden="true"></div>
+      <button type="button" class="saicf-teaser-hide"><svg viewBox="0 0 384 512" aria-hidden="true"><path fill="currentColor" d="M310.6 361.4 233.3 284l77.3-77.3c12.5-12.5 12.5-32.8 0-45.3-12.5-12.5-32.8-12.5-45.3 0L188 238.7 110.7 161.4c-12.5-12.5-32.8-12.5-45.3 0-12.5 12.5-12.5 32.8 0 45.3l77.3 77.3-77.3 77.3c-12.5 12.5-12.5 32.8 0 45.3 12.5 12.5 32.8 12.5 45.3 0L188 327.3l77.3 77.3c12.5 12.5 32.8 12.5 45.3 0 12.5-12.5 12.5-32.8 0-45.3z"/></svg></button>
       <div class="saicf-teaser-cards"></div>
       <form class="saicf-teaser-field" novalidate>
-        <button type="button" class="saicf-teaser-hide"><svg viewBox="0 0 384 512" aria-hidden="true"><path fill="currentColor" d="M310.6 361.4 233.3 284l77.3-77.3c12.5-12.5 12.5-32.8 0-45.3-12.5-12.5-32.8-12.5-45.3 0L188 238.7 110.7 161.4c-12.5-12.5-32.8-12.5-45.3 0-12.5 12.5-12.5 32.8 0 45.3l77.3 77.3-77.3 77.3c-12.5 12.5-12.5 32.8 0 45.3 12.5 12.5 32.8 12.5 45.3 0L188 327.3l77.3 77.3c12.5 12.5 32.8 12.5 45.3 0 12.5-12.5 12.5-32.8 0-45.3z"/></svg></button>
         <input class="saicf-teaser-input" type="text" autocomplete="off" maxlength="2000">
         <span class="saicf-teaser-ph" aria-hidden="true"><span class="saicf-teaser-ph-text"></span></span>
         <button type="submit" class="saicf-teaser-send"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" d="M12 19V5M5.5 11.5 12 5l6.5 6.5"/></svg></button>
@@ -5952,11 +5988,28 @@ function toggleMenu(open) {
       .saicf-teaser-card:nth-child(3) { animation-delay: .14s; }
       @keyframes saicf-teaser-card-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
       .saicf-teaser-card:hover, .saicf-teaser-card:focus-visible { background: #f5f5f5; outline: none; }
+      /* One hover region from the field (and the cards, when open) up to the X: the zone fills the gaps, it takes
+         the pointer only while the box is already hovered, so the page above stays clickable otherwise. */
+      .saicf-teaser-zone {
+        position: absolute;
+        left: 0;
+        top: -32px;
+        bottom: 0;
+        width: 228px;
+        max-width: 100%;
+        pointer-events: none;
+        transition: width .28s cubic-bezier(.22, 1, .36, 1);
+      }
+      .saicf-teaser.align-left .saicf-teaser-zone { left: auto; right: 0; }
+      .saicf-teaser.expanded .saicf-teaser-zone { width: 100%; }
+      .saicf-teaser:hover .saicf-teaser-zone { pointer-events: auto; }
+      .saicf-teaser-cards, .saicf-teaser-field { position: relative; z-index: 1; }
+      /* 8 px above the top of the box: the field when closed, the top card when the questions are open */
       .saicf-teaser-hide {
         position: absolute;
-        top: -22px;
+        bottom: calc(100% + 8px);
         left: 5px;
-        z-index: 1;
+        z-index: 2;
         width: 24px;
         height: 24px;
         margin: 0;
@@ -5970,15 +6023,19 @@ function toggleMenu(open) {
         color: rgb(110, 110, 110);
         cursor: pointer;
         opacity: 0;
-        pointer-events: none;
-        transition: opacity 80ms linear;
+        visibility: hidden;
+        pointer-events: auto;
+        transition: opacity 80ms linear 160ms, visibility 0s linear 240ms, background-color .15s ease;
       }
+      .saicf-teaser.open .saicf-teaser-hide { animation: saicf-teaser-x-up .22s ease-out .06s both; }
+      @keyframes saicf-teaser-x-up { from { transform: translateY(8px); } to { transform: none; } }
       .saicf-teaser.align-left .saicf-teaser-hide { left: auto; right: 5px; }
       .saicf-teaser-hide svg { width: 10px; height: 10px; display: block; }
       .saicf-teaser-hide:hover { background: rgb(227, 227, 227); color: #111; }
       .saicf-teaser:hover .saicf-teaser-hide, .saicf-teaser-hide:focus-visible {
         opacity: 1;
-        pointer-events: auto;
+        visibility: visible;
+        transition: opacity 80ms linear 0s, visibility 0s linear 0s, background-color .15s ease;
       }
       .saicf-chat-widget-icon {
         transition: opacity .2s ease-out, transform .28s cubic-bezier(.22, 1, .36, 1);
@@ -5990,8 +6047,8 @@ function toggleMenu(open) {
       }
       @media (max-width: 768px) { .saicf-teaser { display: none !important; } }
       @media (prefers-reduced-motion: reduce) {
-        .saicf-teaser, .saicf-teaser-card { animation: none; }
-        .saicf-teaser-field, .saicf-chat-widget-icon { transition: none; }
+        .saicf-teaser, .saicf-teaser-card, .saicf-teaser.open .saicf-teaser-hide { animation: none; }
+        .saicf-teaser-field, .saicf-teaser-zone, .saicf-chat-widget-icon { transition: none; }
       }
     `;
     shadowRoot.appendChild(style);
@@ -6113,7 +6170,7 @@ function toggleMenu(open) {
     document.addEventListener('pointerdown', (e) => {
       if (teaser.classList.contains('hidden')) return;
       const path = typeof e.composedPath === 'function' ? e.composedPath() : [];
-      if (path.includes(form) || path.includes(cards)) return;
+      if (path.includes(form) || path.includes(cards) || path.includes(hideBtn)) return;
       if (isOpen() || (shadowRoot.activeElement === input)) { input.blur(); rest(); }
     }, true);
     document.addEventListener('keydown', (e) => {
