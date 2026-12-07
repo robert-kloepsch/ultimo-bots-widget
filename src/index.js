@@ -199,6 +199,19 @@ const VOICE_TEXT = {
         blocked: 'Dostęp do mikrofonu jest zablokowany', nothing: 'Nic nie usłyszano, spróbuj ponownie', failed: 'Wprowadzanie głosowe jest teraz niedostępne' },
 };
 
+// The message field next to the closed widget (widget_configurations.teaser_input, desktop only): its placeholder
+// once the visitor clicks in (the owner's own chat placeholder wins), the send arrow and the hide button.
+const TEASER_TEXT = {
+  en: { placeholder: 'Write a message…', send: 'Send', hide: 'Hide' },
+  de: { placeholder: 'Nachricht schreiben…', send: 'Senden', hide: 'Ausblenden' },
+  fr: { placeholder: 'Écrivez un message…', send: 'Envoyer', hide: 'Masquer' },
+  it: { placeholder: 'Scrivi un messaggio…', send: 'Invia', hide: 'Nascondi' },
+  es: { placeholder: 'Escribe un mensaje…', send: 'Enviar', hide: 'Ocultar' },
+  pt: { placeholder: 'Escreva uma mensagem…', send: 'Enviar', hide: 'Ocultar' },
+  nl: { placeholder: 'Schrijf een bericht…', send: 'Versturen', hide: 'Verbergen' },
+  pl: { placeholder: 'Napisz wiadomość…', send: 'Wyślij', hide: 'Ukryj' },
+};
+
 // Files and images in the chat (widget_configurations.attachments_enabled, Boost and up; backend
 // controller/chat_attachments/): the paperclip, the files waiting above the field and what can go wrong, in the
 // visitor's language. `notice` stands under the waiting files unless the owner wrote their own.
@@ -2593,6 +2606,9 @@ async function initializeChatWidget() {
   let requirePreChat = false;
   const PRE_CHAT_KEY = `saicf-prechat-completed-${botId}`;
   let preChatCompleted = localStorage.getItem(PRE_CHAT_KEY) === '1';
+  // A message the visitor wrote into the field next to the closed widget while the pre-chat form still has to be
+  // filled in: sent once the form is done (setUpTeaser, submitPreChatForm).
+  let teaserPendingMessage = null;
   const startTime = Date.now();
 
   try {
@@ -3586,6 +3602,14 @@ async function initializeChatWidget() {
           await ensureMarked();
           welcomeMessages.forEach(msg => appendMessage(msg, 'bot', { skipSave: true }));
         }
+      }
+      // A message the visitor wrote into the field next to the closed widget waited for the form: send it now.
+      if (teaserPendingMessage) {
+        const waiting = teaserPendingMessage;
+        teaserPendingMessage = null;
+        chatInput.value = waiting;
+        resizeTextarea(chatInput);
+        if (!isBusy) sendMessage();
       }
     } catch (err) {
       console.error('Error submitting pre-chat form:', err);
@@ -5711,6 +5735,11 @@ function toggleMenu(open) {
       closeChat();
       return;
     }
+    await openChatWindow();
+  });
+
+  // Opens the chat window (the launcher, the unread pop-ups and the message field next to the launcher use it).
+  async function openChatWindow() {
     // Only load chat history if pre-chat is completed or not required
     if (!requirePreChat || preChatCompleted) {
       if (chatBody.querySelectorAll('.saicf-message-row').length === 0) {
@@ -5742,11 +5771,367 @@ function toggleMenu(open) {
     // Ensure the newest message (e.g. an agent reply that arrived while the
     // widget was minimized) is visible on first view.
     requestAnimationFrame(() => scrollToBottom());
-  });
+  }
 
   closeChatBtn.addEventListener('click', () => {
     closeChat();
   });
+
+  // ───────── Message field next to the closed widget (widget_configurations.teaser_input) ─────────
+  // A white pill beside the launcher, desktop only (phones: hidden by CSS, it would cover the page). While the chat
+  // is closed it types the agent's predefined questions into its placeholder, one after another. A click shows them
+  // as cards above it; a card, or a typed message with Enter / the arrow, opens the chat and sends it like a message
+  // typed in the chat (with the pre-chat form on, the message waits for the form). The X above its corner hides it
+  // for good on this site (localStorage, per agent); the launcher stays. Proactive pop-ups keep their place above
+  // the launcher; clicking into the field closes them, so the cards have room.
+  (function setUpTeaser() {
+    if (widgetConfig.teaser_input !== true) return;
+    const TEASER_KEY = `ultimo_teaser_dismissed-${botId}`;
+    try { if (localStorage.getItem(TEASER_KEY) === '1') return; } catch { /* storage blocked: show it */ }
+
+    const tText = TEASER_TEXT[String(resolveVisitorLanguage())] || TEASER_TEXT.en;
+    const ownPlaceholder = String(widgetConfig.input_placeholder || '').trim();
+    const placeholder = ownPlaceholder && ownPlaceholder !== 'Type your message...' ? ownPlaceholder : tText.placeholder;
+    const questions = (hasRealQuestions ? predefinedQuestions : [])
+      .filter((q) => typeof q === 'string' && q.trim())
+      .map((q) => q.trim())
+      .slice(0, 3);
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const phoneWidth = window.matchMedia('(max-width: 768px)');
+
+    const teaser = document.createElement('div');
+    teaser.className = 'saicf-teaser hidden';
+    if (horizontalAlignment === 'left') teaser.classList.add('align-left');
+    if (verticalAlignment === 'elevated') teaser.classList.add('elevated');
+    teaser.innerHTML = `
+      <button type="button" class="saicf-teaser-hide"><svg viewBox="0 0 384 512" aria-hidden="true"><path fill="currentColor" d="M310.6 361.4 233.3 284l77.3-77.3c12.5-12.5 12.5-32.8 0-45.3-12.5-12.5-32.8-12.5-45.3 0L188 238.7 110.7 161.4c-12.5-12.5-32.8-12.5-45.3 0-12.5 12.5-12.5 32.8 0 45.3l77.3 77.3-77.3 77.3c-12.5 12.5-12.5 32.8 0 45.3 12.5 12.5 32.8 12.5 45.3 0L188 327.3l77.3 77.3c12.5 12.5 32.8 12.5 45.3 0 12.5-12.5 12.5-32.8 0-45.3z"/></svg></button>
+      <div class="saicf-teaser-cards"></div>
+      <form class="saicf-teaser-field" novalidate>
+        <input class="saicf-teaser-input" type="text" autocomplete="off" maxlength="2000">
+        <span class="saicf-teaser-ph" aria-hidden="true"><span class="saicf-teaser-ph-text"></span></span>
+        <button type="submit" class="saicf-teaser-send"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" d="M12 19V5M5.5 11.5 12 5l6.5 6.5"/></svg></button>
+      </form>`;
+    const hideBtn = teaser.querySelector('.saicf-teaser-hide');
+    const cards = teaser.querySelector('.saicf-teaser-cards');
+    const form = teaser.querySelector('.saicf-teaser-field');
+    const input = teaser.querySelector('.saicf-teaser-input');
+    const ph = teaser.querySelector('.saicf-teaser-ph');
+    const phText = teaser.querySelector('.saicf-teaser-ph-text');
+    const sendBtn = teaser.querySelector('.saicf-teaser-send');
+    hideBtn.setAttribute('aria-label', tText.hide);
+    hideBtn.title = tText.hide;
+    sendBtn.setAttribute('aria-label', tText.send);
+    input.setAttribute('aria-label', placeholder);
+    questions.forEach((q) => {
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = 'saicf-teaser-card';
+      card.textContent = q;
+      card.addEventListener('click', () => submit(q));
+      cards.appendChild(card);
+    });
+
+    const style = document.createElement('style');
+    style.textContent = `
+      .saicf-teaser {
+        position: fixed;
+        right: calc(20px + var(--widget-size) + 14px);
+        bottom: calc(20px + (var(--widget-size) - 48px) / 2);
+        width: 300px;
+        max-width: calc(100vw - var(--widget-size) - 70px);
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        z-index: 999997;
+        pointer-events: auto;
+        font-family: var(--saicf-font-family, "DM Sans", sans-serif);
+        animation: saicf-teaser-in .35s ease both;
+      }
+      .saicf-teaser.hidden { display: none; }
+      .saicf-teaser.align-left { left: calc(25px + var(--widget-size) + 14px); right: auto; }
+      .saicf-teaser.elevated { bottom: calc(70px + (var(--widget-size) - 48px) / 2); }
+      @keyframes saicf-teaser-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+      .saicf-teaser-field {
+        position: relative;
+        display: flex;
+        align-items: center;
+        height: 48px;
+        margin: 0;
+        padding: 0 6px 0 18px;
+        background: #fff;
+        border-radius: 24px;
+        box-shadow: 0 6px 20px rgba(17, 17, 26, .12), 0 0 0 1px rgba(17, 17, 26, .07);
+        cursor: text;
+        transition: box-shadow .2s ease;
+      }
+      .saicf-teaser-field:focus-within {
+        box-shadow: 0 6px 20px rgba(17, 17, 26, .14), 0 0 0 1.5px ${themeColor};
+      }
+      .saicf-teaser-input {
+        flex: 1;
+        min-width: 0;
+        height: 100%;
+        margin: 0;
+        padding: 0;
+        border: 0;
+        outline: 0;
+        background: transparent;
+        box-shadow: none;
+        color: #1f1f29;
+        font: 400 15px/1.3 var(--saicf-font-family, "DM Sans", sans-serif);
+      }
+      .saicf-teaser-input::placeholder { color: #8a8a99; opacity: 1; }
+      .saicf-teaser-ph {
+        position: absolute;
+        left: 18px;
+        right: 50px;
+        top: 0;
+        bottom: 0;
+        display: flex;
+        align-items: center;
+        overflow: hidden;
+        white-space: nowrap;
+        pointer-events: none;
+        color: #8a8a99;
+        font: 400 15px/1.3 var(--saicf-font-family, "DM Sans", sans-serif);
+        -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+        mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
+        transition: opacity .3s ease;
+      }
+      .saicf-teaser-ph.fade, .saicf-teaser-ph.off { opacity: 0; }
+      .saicf-teaser-ph.off { transition: none; }
+      .saicf-teaser-ph.typing .saicf-teaser-ph-text::after {
+        content: '';
+        display: inline-block;
+        width: 1.5px;
+        height: 1.05em;
+        margin-left: 1px;
+        vertical-align: -0.15em;
+        background: currentColor;
+        animation: saicf-teaser-caret 1s steps(1) infinite;
+      }
+      @keyframes saicf-teaser-caret { 50% { opacity: 0; } }
+      .saicf-teaser-send {
+        flex: none;
+        width: 36px;
+        height: 36px;
+        margin: 0 0 0 6px;
+        padding: 0;
+        border: 0;
+        border-radius: 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: #ededf2;
+        color: #8a8a99;
+        cursor: pointer;
+        transition: background-color .2s ease, color .2s ease;
+      }
+      .saicf-teaser-send svg { width: 18px; height: 18px; display: block; }
+      .saicf-teaser-send.ready { background: ${themeColor}; color: ${headerFontColor}; }
+      .saicf-teaser-send.ready:hover { background: ${hoverColor}; }
+      .saicf-teaser-cards { display: none; flex-direction: column; gap: 8px; }
+      .saicf-teaser.open .saicf-teaser-cards { display: flex; }
+      .saicf-teaser-card {
+        display: block;
+        width: 100%;
+        margin: 0;
+        padding: 12px 16px;
+        border: 0;
+        border-radius: 16px;
+        background: #fff;
+        box-shadow: 0 6px 20px rgba(17, 17, 26, .12), 0 0 0 1px rgba(17, 17, 26, .07);
+        color: #1f1f29;
+        text-align: left;
+        font: 500 15px/1.35 var(--saicf-font-family, "DM Sans", sans-serif);
+        cursor: pointer;
+        animation: saicf-teaser-in .25s ease both;
+        transition: background-color .15s ease, transform .15s ease;
+      }
+      .saicf-teaser-card:nth-child(2) { animation-delay: .04s; }
+      .saicf-teaser-card:nth-child(3) { animation-delay: .08s; }
+      .saicf-teaser-card:hover, .saicf-teaser-card:focus-visible { background: #f6f6f9; transform: translateY(-1px); outline: none; }
+      .saicf-teaser-hide {
+        position: absolute;
+        top: -32px;
+        left: 0;
+        width: 24px;
+        height: 24px;
+        margin: 0;
+        padding: 0;
+        border: 0;
+        border-radius: 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: #e6e6ec;
+        color: #55556a;
+        cursor: pointer;
+        box-shadow: 0 2px 6px rgba(17, 17, 26, .12);
+        opacity: 0;
+        visibility: hidden;
+        transition: opacity .2s ease .3s, visibility 0s linear .5s, background-color .15s ease;
+      }
+      .saicf-teaser.align-left .saicf-teaser-hide { left: auto; right: 0; }
+      .saicf-teaser-hide svg { width: 11px; height: 11px; display: block; }
+      .saicf-teaser-hide:hover { background: #d9d9e1; }
+      .saicf-teaser:hover .saicf-teaser-hide, .saicf-teaser:focus-within .saicf-teaser-hide {
+        opacity: 1;
+        visibility: visible;
+        transition: opacity .2s ease 0s, visibility 0s linear 0s, background-color .15s ease;
+      }
+      @media (max-width: 768px) { .saicf-teaser { display: none !important; } }
+      @media (prefers-reduced-motion: reduce) {
+        .saicf-teaser, .saicf-teaser-card { animation: none; }
+        .saicf-teaser-ph { transition: none; }
+      }
+    `;
+    shadowRoot.appendChild(style);
+    widgetRoot.appendChild(teaser);
+
+    // ── the questions typed into the placeholder ──
+    let run = 0;        // a new run cancels every pending step of the old one
+    let timer = null;
+    let index = 0;
+    function stopTyping() {
+      run += 1;
+      clearTimeout(timer);
+      timer = null;
+      ph.classList.remove('typing', 'fade');
+    }
+    function startTyping() {
+      if (timer) return;
+      ph.classList.remove('off');
+      if (!questions.length) { phText.textContent = placeholder; return; }
+      const me = ++run;
+      const later = (fn, ms) => { timer = setTimeout(() => { if (me === run) fn(); }, ms); };
+      if (reducedMotion.matches) {
+        // no typing: the questions stand still and change every few seconds
+        const swap = () => {
+          phText.textContent = questions[index % questions.length];
+          index += 1;
+          later(swap, 4000);
+        };
+        swap();
+        return;
+      }
+      let q = questions[index % questions.length];
+      let n = 0;
+      phText.textContent = '';
+      ph.classList.add('typing');
+      const type = () => {
+        if (document.hidden || phoneWidth.matches) { later(type, 800); return; }
+        n += 1;
+        phText.textContent = q.slice(0, n);
+        if (n < q.length) later(type, 45 + Math.random() * 45);
+        else later(fade, 2000);
+      };
+      const fade = () => {
+        ph.classList.add('fade');
+        later(() => {
+          index += 1;
+          q = questions[index % questions.length];
+          n = 0;
+          phText.textContent = '';
+          ph.classList.remove('fade');
+          later(type, 350);
+        }, 350);
+      };
+      later(type, 500);
+    }
+
+    // ── states ──
+    const isOpen = () => teaser.classList.contains('open');
+    function openCards() {
+      stopTyping();
+      ph.classList.add('off');
+      input.placeholder = placeholder;
+      if (questions.length) teaser.classList.add('open');
+      // the proactive pop-ups stand where the cards open: they close (and count as seen)
+      if (!popUpContainer.classList.contains('hidden') && !popUpContainer.querySelector('.saicf-agent-pop-up')) {
+        hidePopUp();
+        widgetOpenedOnce = true;
+        markPopUpSeen();
+      }
+    }
+    function closeCards() {
+      teaser.classList.remove('open');
+    }
+    function rest() {
+      // back to the typing placeholder, unless the visitor left text in the field
+      closeCards();
+      if (input.value.trim()) return;
+      input.value = '';
+      input.placeholder = '';
+      startTyping();
+    }
+    function sync() {
+      const show = !teaserDismissed && !chatWindow.classList.contains('show');
+      teaser.classList.toggle('hidden', !show);
+      if (!show) { closeCards(); stopTyping(); return; }
+      if (shadowRoot.activeElement && teaser.contains(shadowRoot.activeElement)) return;
+      rest();
+    }
+    let teaserDismissed = false;
+
+    input.addEventListener('focus', openCards);
+    input.addEventListener('click', openCards);
+    input.addEventListener('input', () => {
+      sendBtn.classList.toggle('ready', !!input.value.trim());
+    });
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') { e.preventDefault(); input.blur(); rest(); }
+    });
+    teaser.addEventListener('focusout', (e) => {
+      // to somewhere outside the field and its cards (a click on the page is handled below)
+      if (e.relatedTarget && !teaser.contains(e.relatedTarget)) rest();
+    });
+    document.addEventListener('pointerdown', (e) => {
+      if (teaser.classList.contains('hidden')) return;
+      const path = typeof e.composedPath === 'function' ? e.composedPath() : [];
+      if (path.includes(teaser)) return;
+      if (isOpen() || (shadowRoot.activeElement === input)) { input.blur(); rest(); }
+    }, true);
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && isOpen()) { input.blur(); rest(); }
+    });
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      submit(input.value);
+    });
+    form.addEventListener('click', (e) => {
+      if (e.target === form || e.target === ph || ph.contains(e.target)) input.focus();
+    });
+    hideBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      teaserDismissed = true;
+      try { localStorage.setItem(TEASER_KEY, '1'); } catch { /* storage blocked: hidden for this page */ }
+      sync();
+    });
+
+    async function submit(text) {
+      const message = String(text || '').trim();
+      if (!message) { input.focus(); return; }
+      input.value = '';
+      sendBtn.classList.remove('ready');
+      input.blur();
+      closeCards();
+      if (requirePreChat && !preChatCompleted) {
+        // the chat opens on the form; the message is sent once the form is done (submitPreChatForm)
+        teaserPendingMessage = message;
+        await openChatWindow();
+        return;
+      }
+      await openChatWindow();
+      chatInput.value = message;
+      resizeTextarea(chatInput);
+      if (!isBusy) sendMessage(); // an answer still coming in: the message waits in the chat's own field
+    }
+
+    new MutationObserver(sync).observe(chatWindow, { attributes: true, attributeFilter: ['class'] });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && !timer) sync(); });
+    sync();
+  })();
 
   sendMessageBtn.addEventListener('click', () => {
     if (isBusy) return;
