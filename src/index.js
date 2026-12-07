@@ -552,14 +552,6 @@ async function initializeChatWidget() {
       font-size: 36px;
       z-index: 999998 !important;
     }
-    @keyframes pulse {
-      0% { transform: scale(1); }
-      50% { transform: scale(1.1); }
-      100% { transform: scale(1); }
-    }
-    .pulsing {
-      animation: pulse 2s infinite;
-    }
     /* Launcher faces: the normal face and the close chevron are stacked
        and cross-rotate when .saicf-icon-open is toggled (desktop only —
        on mobile the launcher is hidden while the chat is open). */
@@ -581,9 +573,6 @@ async function initializeChatWidget() {
       transform: rotate(-90deg);
       pointer-events: none;
       transition: transform 0.3s ease, opacity 0.3s ease;
-    }
-    .saicf-chat-widget-icon.saicf-icon-open {
-      animation: none; /* pause .pulsing while showing the close face */
     }
     .saicf-chat-widget-icon.saicf-icon-open .saicf-icon-face {
       opacity: 0;
@@ -2762,21 +2751,14 @@ async function initializeChatWidget() {
   ensureFontLoaded(fontFamily);
   shadowRoot.host.style.setProperty('--saicf-font-family', fontFamily);
 
-  let isPulsing = false;
-  if (typeof widgetConfig.pulsing === 'boolean') {
-    isPulsing = widgetConfig.pulsing;
-  } else if (typeof widgetConfig.pulsing === 'string') {
-    isPulsing = widgetConfig.pulsing.toLowerCase() === 'true';
-  }
+  // widget_configurations.pulsing (the old pulsing launcher) is no longer read since 2026-12-07: off for every
+  // agent; the column and the stored values stay.
 
   const horizontalAlignment = widgetConfig.widget_horizontal_alignment || 'right';
   const verticalAlignment   = widgetConfig.widget_vertical_alignment   || 'bottom';
 
   const chatWidgetIcon = document.createElement('div');
   chatWidgetIcon.className = 'saicf-chat-widget-icon';
-  if (isPulsing) {
-    chatWidgetIcon.classList.add('pulsing');
-  }
   if (!icon) {
     chatWidgetIcon.style.backgroundColor = themeColor;
     chatWidgetIcon.style.paddingBottom = '1px';
@@ -5778,12 +5760,15 @@ function toggleMenu(open) {
   });
 
   // ───────── Message field next to the closed widget (widget_configurations.teaser_input) ─────────
-  // A white pill beside the launcher, desktop only (phones: hidden by CSS, it would cover the page). While the chat
-  // is closed it types the agent's predefined questions into its placeholder, one after another. A click shows them
-  // as cards above it; a card, or a typed message with Enter / the arrow, opens the chat and sends it like a message
-  // typed in the chat (with the pre-chat form on, the message waits for the form). The X above its corner hides it
-  // for good on this site (localStorage, per agent); the launcher stays. Proactive pop-ups keep their place above
-  // the launcher; clicking into the field closes them, so the cards have room.
+  // A white pill beside the launcher, desktop only (phones: hidden by CSS, it would cover the page). Sizes follow
+  // text.com's field (60 px high, 228 px wide, 8 px from the launcher). While the chat is closed it types the agent's
+  // predefined questions into its placeholder, one after another (requestAnimationFrame, no timers that drift).
+  // A click into it hides the launcher and the field grows into the launcher's place; the questions show as cards
+  // above it. A card, or a typed message with Enter / the arrow, opens the chat and sends it like a message typed in
+  // the chat (with the pre-chat form on, the message waits for the form). Leaving the field empty (Esc, a click
+  // elsewhere) shrinks it back and the launcher returns. The X above its corner hides it for good on this site
+  // (localStorage, per agent). With the field on, the automatic welcome pop-ups stay away on desktop (see
+  // showPopUpSequentially); the pop-up setting itself is kept.
   (function setUpTeaser() {
     if (widgetConfig.teaser_input !== true) return;
     const TEASER_KEY = `ultimo_teaser_dismissed-${botId}`;
@@ -5804,9 +5789,9 @@ function toggleMenu(open) {
     if (horizontalAlignment === 'left') teaser.classList.add('align-left');
     if (verticalAlignment === 'elevated') teaser.classList.add('elevated');
     teaser.innerHTML = `
-      <button type="button" class="saicf-teaser-hide"><svg viewBox="0 0 384 512" aria-hidden="true"><path fill="currentColor" d="M310.6 361.4 233.3 284l77.3-77.3c12.5-12.5 12.5-32.8 0-45.3-12.5-12.5-32.8-12.5-45.3 0L188 238.7 110.7 161.4c-12.5-12.5-32.8-12.5-45.3 0-12.5 12.5-12.5 32.8 0 45.3l77.3 77.3-77.3 77.3c-12.5 12.5-12.5 32.8 0 45.3 12.5 12.5 32.8 12.5 45.3 0L188 327.3l77.3 77.3c12.5 12.5 32.8 12.5 45.3 0 12.5-12.5 12.5-32.8 0-45.3z"/></svg></button>
       <div class="saicf-teaser-cards"></div>
       <form class="saicf-teaser-field" novalidate>
+        <button type="button" class="saicf-teaser-hide"><svg viewBox="0 0 384 512" aria-hidden="true"><path fill="currentColor" d="M310.6 361.4 233.3 284l77.3-77.3c12.5-12.5 12.5-32.8 0-45.3-12.5-12.5-32.8-12.5-45.3 0L188 238.7 110.7 161.4c-12.5-12.5-32.8-12.5-45.3 0-12.5 12.5-12.5 32.8 0 45.3l77.3 77.3-77.3 77.3c-12.5 12.5-12.5 32.8 0 45.3 12.5 12.5 32.8 12.5 45.3 0L188 327.3l77.3 77.3c12.5 12.5 32.8 12.5 45.3 0 12.5-12.5 12.5-32.8 0-45.3z"/></svg></button>
         <input class="saicf-teaser-input" type="text" autocomplete="off" maxlength="2000">
         <span class="saicf-teaser-ph" aria-hidden="true"><span class="saicf-teaser-ph-text"></span></span>
         <button type="submit" class="saicf-teaser-send"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" d="M12 19V5M5.5 11.5 12 5l6.5 6.5"/></svg></button>
@@ -5831,60 +5816,65 @@ function toggleMenu(open) {
       cards.appendChild(card);
     });
 
+    // The box spans field + gap + launcher (the width the field grows to); only its children take clicks, so the
+    // launcher underneath stays clickable while the field is small.
     const style = document.createElement('style');
     style.textContent = `
       .saicf-teaser {
         position: fixed;
-        right: calc(20px + var(--widget-size) + 14px);
-        bottom: calc(20px + (var(--widget-size) - 48px) / 2);
-        width: 300px;
-        max-width: calc(100vw - var(--widget-size) - 70px);
+        right: 20px;
+        bottom: calc(20px + (var(--widget-size) - 60px) / 2);
+        width: calc(236px + var(--widget-size));
+        max-width: calc(100vw - 40px);
         display: flex;
         flex-direction: column;
-        gap: 8px;
+        align-items: flex-start;
         z-index: 999997;
-        pointer-events: auto;
+        pointer-events: none;
         font-family: var(--saicf-font-family, "DM Sans", sans-serif);
-        animation: saicf-teaser-in .35s ease both;
+        animation: saicf-teaser-in .3s ease-out both;
       }
       .saicf-teaser.hidden { display: none; }
-      .saicf-teaser.align-left { left: calc(25px + var(--widget-size) + 14px); right: auto; }
-      .saicf-teaser.elevated { bottom: calc(70px + (var(--widget-size) - 48px) / 2); }
+      .saicf-teaser.align-left { left: 25px; right: auto; align-items: flex-end; }
+      .saicf-teaser.elevated { bottom: calc(70px + (var(--widget-size) - 60px) / 2); }
       @keyframes saicf-teaser-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
       .saicf-teaser-field {
         position: relative;
-        display: flex;
-        align-items: center;
-        height: 48px;
-        margin: 0;
-        padding: 0 6px 0 18px;
-        background: #fff;
-        border-radius: 24px;
-        box-shadow: 0 6px 20px rgba(17, 17, 26, .12), 0 0 0 1px rgba(17, 17, 26, .07);
-        cursor: text;
-        transition: box-shadow .2s ease;
-      }
-      .saicf-teaser-field:focus-within {
-        box-shadow: 0 6px 20px rgba(17, 17, 26, .14), 0 0 0 1.5px ${themeColor};
-      }
-      .saicf-teaser-input {
-        flex: 1;
-        min-width: 0;
-        height: 100%;
+        flex: none;
+        width: 228px;
+        max-width: 100%;
+        height: 60px;
         margin: 0;
         padding: 0;
-        border: 0;
-        outline: 0;
-        background: transparent;
-        box-shadow: none;
-        color: #1f1f29;
-        font: 400 15px/1.3 var(--saicf-font-family, "DM Sans", sans-serif);
+        border-radius: 30px;
+        background: #fff;
+        box-shadow: rgba(0, 0, 0, .125) 0 .362176px .941657px -1px, rgba(0, 0, 0, .18) 0 3px 7.8px -2px;
+        cursor: text;
+        pointer-events: auto;
+        transition: width .28s cubic-bezier(.22, 1, .36, 1);
       }
-      .saicf-teaser-input::placeholder { color: #8a8a99; opacity: 1; }
+      .saicf-teaser.expanded .saicf-teaser-field { width: 100%; }
+      .saicf-teaser-input {
+        display: block;
+        width: 100%;
+        height: 100%;
+        margin: 0;
+        padding: 1px 54px 1px 18px;
+        border: 1px solid rgb(227, 227, 227);
+        border-radius: 30px;
+        outline: 0;
+        background: #fff;
+        box-shadow: none;
+        color: #111;
+        font: 400 14px/1.4 var(--saicf-font-family, "DM Sans", sans-serif);
+        transition: border-color .3s cubic-bezier(.33, 0, .67, 1);
+      }
+      .saicf-teaser-input:focus { border-color: rgb(27, 27, 32); }
+      .saicf-teaser-input::placeholder { color: rgb(110, 110, 110); opacity: 1; }
       .saicf-teaser-ph {
         position: absolute;
-        left: 18px;
-        right: 50px;
+        left: 19px;
+        right: 54px;
         top: 0;
         bottom: 0;
         display: flex;
@@ -5892,174 +5882,208 @@ function toggleMenu(open) {
         overflow: hidden;
         white-space: nowrap;
         pointer-events: none;
-        color: #8a8a99;
-        font: 400 15px/1.3 var(--saicf-font-family, "DM Sans", sans-serif);
-        -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
-        mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent);
-        transition: opacity .3s ease;
+        color: rgb(110, 110, 110);
+        font: 400 14px/1.4 var(--saicf-font-family, "DM Sans", sans-serif);
+        -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 20px), transparent);
+        mask-image: linear-gradient(to right, #000 calc(100% - 20px), transparent);
       }
-      .saicf-teaser-ph.fade, .saicf-teaser-ph.off { opacity: 0; }
-      .saicf-teaser-ph.off { transition: none; }
-      .saicf-teaser-ph.typing .saicf-teaser-ph-text::after {
+      .saicf-teaser-ph.off { visibility: hidden; }
+      .saicf-teaser-ph.caret .saicf-teaser-ph-text::after {
         content: '';
         display: inline-block;
-        width: 1.5px;
-        height: 1.05em;
+        width: 1px;
+        height: 1.15em;
         margin-left: 1px;
-        vertical-align: -0.15em;
+        vertical-align: -0.2em;
         background: currentColor;
         animation: saicf-teaser-caret 1s steps(1) infinite;
       }
+      .saicf-teaser-ph.caret.busy .saicf-teaser-ph-text::after { animation: none; }
       @keyframes saicf-teaser-caret { 50% { opacity: 0; } }
       .saicf-teaser-send {
-        flex: none;
-        width: 36px;
-        height: 36px;
-        margin: 0 0 0 6px;
+        position: absolute;
+        top: 10px;
+        right: 10px;
+        width: 40px;
+        height: 40px;
+        margin: 0;
         padding: 0;
         border: 0;
         border-radius: 50%;
         display: flex;
         align-items: center;
         justify-content: center;
-        background: #ededf2;
-        color: #8a8a99;
+        background: rgb(227, 227, 227);
+        color: rgb(87, 87, 87);
         cursor: pointer;
-        transition: background-color .2s ease, color .2s ease;
+        transition: background-color .2s ease, color .2s ease, transform .25s cubic-bezier(.14, 0, 0, 1);
       }
       .saicf-teaser-send svg { width: 18px; height: 18px; display: block; }
+      .saicf-teaser-send:active { transform: scale(.92); }
       .saicf-teaser-send.ready { background: ${themeColor}; color: ${headerFontColor}; }
       .saicf-teaser-send.ready:hover { background: ${hoverColor}; }
-      .saicf-teaser-cards { display: none; flex-direction: column; gap: 8px; }
+      .saicf-teaser-cards {
+        display: none;
+        flex-direction: column;
+        gap: 4px;
+        width: 100%;
+        margin-bottom: 12px;
+      }
       .saicf-teaser.open .saicf-teaser-cards { display: flex; }
       .saicf-teaser-card {
         display: block;
         width: 100%;
         margin: 0;
-        padding: 12px 16px;
+        padding: 10px 16px;
         border: 0;
-        border-radius: 16px;
+        border-radius: 12px;
         background: #fff;
-        box-shadow: 0 6px 20px rgba(17, 17, 26, .12), 0 0 0 1px rgba(17, 17, 26, .07);
-        color: #1f1f29;
+        box-shadow: rgba(0, 0, 0, .14) 0 .48px 2.22px -1.17px, rgba(0, 0, 0, .12) 0 1.83px 8.42px -2.33px, rgba(0, 0, 0, .06) 0 8px 36.8px -3.5px;
+        color: #111;
         text-align: left;
-        font: 500 15px/1.35 var(--saicf-font-family, "DM Sans", sans-serif);
+        font: 400 14px/1.5 var(--saicf-font-family, "DM Sans", sans-serif);
         cursor: pointer;
-        animation: saicf-teaser-in .25s ease both;
-        transition: background-color .15s ease, transform .15s ease;
+        pointer-events: auto;
+        animation: saicf-teaser-card-in .22s ease-out both;
+        transition: background-color .15s ease;
       }
-      .saicf-teaser-card:nth-child(2) { animation-delay: .04s; }
-      .saicf-teaser-card:nth-child(3) { animation-delay: .08s; }
-      .saicf-teaser-card:hover, .saicf-teaser-card:focus-visible { background: #f6f6f9; transform: translateY(-1px); outline: none; }
+      .saicf-teaser-card:nth-child(1) { animation-delay: .06s; }
+      .saicf-teaser-card:nth-child(2) { animation-delay: .1s; }
+      .saicf-teaser-card:nth-child(3) { animation-delay: .14s; }
+      @keyframes saicf-teaser-card-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+      .saicf-teaser-card:hover, .saicf-teaser-card:focus-visible { background: #f5f5f5; outline: none; }
       .saicf-teaser-hide {
         position: absolute;
-        top: -32px;
-        left: 0;
+        top: -22px;
+        left: 5px;
+        z-index: 1;
         width: 24px;
         height: 24px;
         margin: 0;
         padding: 0;
         border: 0;
-        border-radius: 50%;
+        border-radius: 12px;
         display: flex;
         align-items: center;
         justify-content: center;
-        background: #e6e6ec;
-        color: #55556a;
+        background: rgb(240, 240, 240);
+        color: rgb(110, 110, 110);
         cursor: pointer;
-        box-shadow: 0 2px 6px rgba(17, 17, 26, .12);
         opacity: 0;
-        visibility: hidden;
-        transition: opacity .2s ease .3s, visibility 0s linear .5s, background-color .15s ease;
+        pointer-events: none;
+        transition: opacity 80ms linear;
       }
-      .saicf-teaser.align-left .saicf-teaser-hide { left: auto; right: 0; }
-      .saicf-teaser-hide svg { width: 11px; height: 11px; display: block; }
-      .saicf-teaser-hide:hover { background: #d9d9e1; }
-      .saicf-teaser:hover .saicf-teaser-hide, .saicf-teaser:focus-within .saicf-teaser-hide {
+      .saicf-teaser.align-left .saicf-teaser-hide { left: auto; right: 5px; }
+      .saicf-teaser-hide svg { width: 10px; height: 10px; display: block; }
+      .saicf-teaser-hide:hover { background: rgb(227, 227, 227); color: #111; }
+      .saicf-teaser:hover .saicf-teaser-hide, .saicf-teaser-hide:focus-visible {
         opacity: 1;
-        visibility: visible;
-        transition: opacity .2s ease 0s, visibility 0s linear 0s, background-color .15s ease;
+        pointer-events: auto;
+      }
+      .saicf-chat-widget-icon {
+        transition: opacity .2s ease-out, transform .28s cubic-bezier(.22, 1, .36, 1);
+      }
+      .saicf-chat-widget-icon.saicf-launcher-tucked {
+        opacity: 0;
+        transform: scale(.5);
+        pointer-events: none;
       }
       @media (max-width: 768px) { .saicf-teaser { display: none !important; } }
       @media (prefers-reduced-motion: reduce) {
         .saicf-teaser, .saicf-teaser-card { animation: none; }
-        .saicf-teaser-ph { transition: none; }
+        .saicf-teaser-field, .saicf-chat-widget-icon { transition: none; }
       }
     `;
     shadowRoot.appendChild(style);
     widgetRoot.appendChild(teaser);
 
     // ── the questions typed into the placeholder ──
-    let run = 0;        // a new run cancels every pending step of the old one
-    let timer = null;
+    // Like text.com: ~35 ms per character with an uneven rhythm, the full question stays ~2 s with a blinking
+    // caret, then it is taken back one character per frame and the next question starts.
+    let frame = 0;
     let index = 0;
     function stopTyping() {
-      run += 1;
-      clearTimeout(timer);
-      timer = null;
-      ph.classList.remove('typing', 'fade');
+      if (frame) cancelAnimationFrame(frame);
+      frame = 0;
+      ph.classList.remove('caret', 'busy');
     }
     function startTyping() {
-      if (timer) return;
+      if (frame) return;
       ph.classList.remove('off');
       if (!questions.length) { phText.textContent = placeholder; return; }
-      const me = ++run;
-      const later = (fn, ms) => { timer = setTimeout(() => { if (me === run) fn(); }, ms); };
       if (reducedMotion.matches) {
-        // no typing: the questions stand still and change every few seconds
-        const swap = () => {
-          phText.textContent = questions[index % questions.length];
-          index += 1;
-          later(swap, 4000);
-        };
-        swap();
+        // no typing: the first question stands still
+        phText.textContent = questions[index % questions.length];
         return;
       }
       let q = questions[index % questions.length];
-      let n = 0;
+      let shown = 0;
+      let phase = 'wait';
+      let nextAt = performance.now() + 400;
       phText.textContent = '';
-      ph.classList.add('typing');
-      const type = () => {
-        if (document.hidden || phoneWidth.matches) { later(type, 800); return; }
-        n += 1;
-        phText.textContent = q.slice(0, n);
-        if (n < q.length) later(type, 45 + Math.random() * 45);
-        else later(fade, 2000);
+      ph.classList.add('caret');
+      const step = () => 20 + Math.random() * 30;
+      const tick = (now) => {
+        frame = requestAnimationFrame(tick);
+        if (now < nextAt || phoneWidth.matches) return;
+        if (phase === 'wait') {
+          phase = 'type';
+          ph.classList.add('busy');
+        }
+        if (phase === 'type') {
+          shown += 1;
+          phText.textContent = q.slice(0, shown);
+          if (shown >= q.length) {
+            phase = 'hold';
+            ph.classList.remove('busy');
+            nextAt = now + 2000;
+          } else {
+            nextAt = now + step();
+          }
+        } else if (phase === 'hold') {
+          phase = 'erase';
+          ph.classList.add('busy');
+        } else if (phase === 'erase') {
+          shown = Math.max(0, shown - 1);
+          phText.textContent = q.slice(0, shown);
+          if (!shown) {
+            index += 1;
+            q = questions[index % questions.length];
+            phase = 'wait';
+            ph.classList.remove('busy');
+            nextAt = now + 250;
+          } else {
+            nextAt = now + 14;
+          }
+        }
       };
-      const fade = () => {
-        ph.classList.add('fade');
-        later(() => {
-          index += 1;
-          q = questions[index % questions.length];
-          n = 0;
-          phText.textContent = '';
-          ph.classList.remove('fade');
-          later(type, 350);
-        }, 350);
-      };
-      later(type, 500);
+      frame = requestAnimationFrame(tick);
     }
 
     // ── states ──
-    const isOpen = () => teaser.classList.contains('open');
-    function openCards() {
+    const isOpen = () => teaser.classList.contains('expanded');
+    function expand() {
+      if (isOpen()) return;
       stopTyping();
       ph.classList.add('off');
       input.placeholder = placeholder;
+      teaser.classList.add('expanded');
+      chatWidgetIcon.classList.add('saicf-launcher-tucked');
       if (questions.length) teaser.classList.add('open');
-      // the proactive pop-ups stand where the cards open: they close (and count as seen)
+      // agent messages that wait in a pop-up stay above the launcher; anything else there closes (counts as seen)
       if (!popUpContainer.classList.contains('hidden') && !popUpContainer.querySelector('.saicf-agent-pop-up')) {
         hidePopUp();
         widgetOpenedOnce = true;
         markPopUpSeen();
       }
     }
-    function closeCards() {
-      teaser.classList.remove('open');
+    function collapse() {
+      teaser.classList.remove('open', 'expanded');
+      chatWidgetIcon.classList.remove('saicf-launcher-tucked');
     }
     function rest() {
-      // back to the typing placeholder, unless the visitor left text in the field
-      closeCards();
+      // small again; the typing comes back unless the visitor left text in the field
+      collapse();
       if (input.value.trim()) return;
       input.value = '';
       input.placeholder = '';
@@ -6068,14 +6092,14 @@ function toggleMenu(open) {
     function sync() {
       const show = !teaserDismissed && !chatWindow.classList.contains('show');
       teaser.classList.toggle('hidden', !show);
-      if (!show) { closeCards(); stopTyping(); return; }
+      if (!show) { collapse(); stopTyping(); return; }
       if (shadowRoot.activeElement && teaser.contains(shadowRoot.activeElement)) return;
       rest();
     }
     let teaserDismissed = false;
 
-    input.addEventListener('focus', openCards);
-    input.addEventListener('click', openCards);
+    input.addEventListener('focus', expand);
+    input.addEventListener('click', expand);
     input.addEventListener('input', () => {
       sendBtn.classList.toggle('ready', !!input.value.trim());
     });
@@ -6089,7 +6113,7 @@ function toggleMenu(open) {
     document.addEventListener('pointerdown', (e) => {
       if (teaser.classList.contains('hidden')) return;
       const path = typeof e.composedPath === 'function' ? e.composedPath() : [];
-      if (path.includes(teaser)) return;
+      if (path.includes(form) || path.includes(cards)) return;
       if (isOpen() || (shadowRoot.activeElement === input)) { input.blur(); rest(); }
     }, true);
     document.addEventListener('keydown', (e) => {
@@ -6102,10 +6126,13 @@ function toggleMenu(open) {
     form.addEventListener('click', (e) => {
       if (e.target === form || e.target === ph || ph.contains(e.target)) input.focus();
     });
+    hideBtn.addEventListener('pointerdown', (e) => e.preventDefault()); // keep the field from blurring first
     hideBtn.addEventListener('click', (e) => {
+      e.preventDefault();
       e.stopPropagation();
       teaserDismissed = true;
       try { localStorage.setItem(TEASER_KEY, '1'); } catch { /* storage blocked: hidden for this page */ }
+      input.blur();
       sync();
     });
 
@@ -6115,7 +6142,7 @@ function toggleMenu(open) {
       input.value = '';
       sendBtn.classList.remove('ready');
       input.blur();
-      closeCards();
+      collapse();
       if (requirePreChat && !preChatCompleted) {
         // the chat opens on the form; the message is sent once the form is done (submitPreChatForm)
         teaserPendingMessage = message;
@@ -6129,7 +6156,6 @@ function toggleMenu(open) {
     }
 
     new MutationObserver(sync).observe(chatWindow, { attributes: true, attributeFilter: ['class'] });
-    document.addEventListener('visibilitychange', () => { if (!document.hidden && !timer) sync(); });
     sync();
   })();
 
@@ -6186,6 +6212,8 @@ function toggleMenu(open) {
 
   function showPopUpSequentially() {
     if (widgetOpenedOnce || popUpSeen) return;
+    // the message field next to the launcher (teaser_input) shows the questions on desktop instead
+    if (widgetConfig.teaser_input === true && !window.matchMedia('(max-width: 768px)').matches) return;
     popUpContainer.classList.remove('hidden');
 
     const msgs = popUpContainer.querySelectorAll('.saicf-pop-up-message');
