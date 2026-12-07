@@ -199,7 +199,7 @@ const VOICE_TEXT = {
         blocked: 'Dostęp do mikrofonu jest zablokowany', nothing: 'Nic nie usłyszano, spróbuj ponownie', failed: 'Wprowadzanie głosowe jest teraz niedostępne' },
 };
 
-// The message field next to the closed widget (widget_configurations.teaser_input, desktop only): its placeholder
+// The message field next to the closed widget (widget_configurations.teaser_input): its placeholder
 // once the visitor clicks in (the owner's own chat placeholder wins), the send arrow and the hide button.
 const TEASER_TEXT = {
   en: { placeholder: 'Write a message…', send: 'Send', hide: 'Hide' },
@@ -5795,7 +5795,9 @@ function toggleMenu(open) {
   });
 
   // ───────── Message field next to the closed widget (widget_configurations.teaser_input) ─────────
-  // A white pill beside the launcher, desktop only (phones: hidden by CSS, it would cover the page). Sizes follow
+  // A white pill beside the launcher. Phones get it too, like text.com: it comes in once the visitor scrolls a bit
+  // or after 15 s, its X stays visible (no hover), the text is 16 px so iOS does not zoom into the page on a tap, and
+  // it rides above the keyboard while focused. Screens under 320 px wide do not get it. Sizes follow
   // text.com's field (60 px high, 228 px wide, 8 px from the launcher). While the chat is closed it types the agent's
   // predefined questions into its placeholder, one after another (requestAnimationFrame, no timers that drift).
   // A click into it hides the launcher and the field grows into the launcher's place; the questions show as cards
@@ -5859,7 +5861,7 @@ function toggleMenu(open) {
       .saicf-teaser {
         position: fixed;
         right: 20px;
-        bottom: calc(20px + (var(--widget-size) - 60px) / 2);
+        bottom: calc(20px + (var(--widget-size) - 60px) / 2 + var(--saicf-teaser-kb, 0px));
         width: calc(236px + var(--widget-size));
         max-width: calc(100vw - 40px);
         display: flex;
@@ -5872,7 +5874,7 @@ function toggleMenu(open) {
       }
       .saicf-teaser.hidden { display: none; }
       .saicf-teaser.align-left { left: 25px; right: auto; align-items: flex-end; }
-      .saicf-teaser.elevated { bottom: calc(70px + (var(--widget-size) - 60px) / 2); }
+      .saicf-teaser.elevated { bottom: calc(70px + (var(--widget-size) - 60px) / 2 + var(--saicf-teaser-kb, 0px)); }
       @keyframes saicf-teaser-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
       .saicf-teaser-field {
         position: relative;
@@ -6045,7 +6047,16 @@ function toggleMenu(open) {
         transform: scale(.5);
         pointer-events: none;
       }
-      @media (max-width: 768px) { .saicf-teaser { display: none !important; } }
+      .saicf-teaser.waiting { display: none; }
+      @media (max-width: 768px) {
+        /* 16 px: iOS zooms the page into any focused field with smaller text */
+        .saicf-teaser-input, .saicf-teaser-ph { font-size: 16px; }
+      }
+      @media (max-width: 319px) { .saicf-teaser { display: none !important; } }
+      @media (hover: none) {
+        /* touch screens have no hover: the X stays visible, as on text.com */
+        .saicf-teaser-hide { opacity: 1; visibility: visible; transition: background-color .15s ease; }
+      }
       @media (prefers-reduced-motion: reduce) {
         .saicf-teaser, .saicf-teaser-card, .saicf-teaser.open .saicf-teaser-hide { animation: none; }
         .saicf-teaser-field, .saicf-teaser-zone, .saicf-chat-widget-icon { transition: none; }
@@ -6053,6 +6064,41 @@ function toggleMenu(open) {
     `;
     shadowRoot.appendChild(style);
     widgetRoot.appendChild(teaser);
+
+    // Phones: like text.com the field comes in once the visitor scrolls a bit (a third of the screen) or after 15 s,
+    // so it does not sit on the first view of the page.
+    if (phoneWidth.matches) {
+      teaser.classList.add('waiting');
+      const startY = window.scrollY;
+      let waitTimer = 0;
+      const arrive = () => {
+        window.removeEventListener('scroll', onWaitScroll);
+        clearTimeout(waitTimer);
+        teaser.classList.remove('waiting');
+      };
+      const onWaitScroll = () => {
+        if (Math.abs(window.scrollY - startY) > window.innerHeight / 3) arrive();
+      };
+      window.addEventListener('scroll', onWaitScroll, { passive: true });
+      waitTimer = setTimeout(arrive, 15000);
+    }
+
+    // Phones: while the field is focused, lift it above the on-screen keyboard (same measure as the chat window).
+    const teaserVP = window.visualViewport;
+    function liftAboveKeyboard() {
+      if (!teaserVP || !phoneWidth.matches || shadowRoot.activeElement !== input) {
+        teaser.style.removeProperty('--saicf-teaser-kb');
+        return;
+      }
+      const kb = Math.max(0, window.innerHeight - teaserVP.height - teaserVP.offsetTop);
+      teaser.style.setProperty('--saicf-teaser-kb', kb + 'px');
+    }
+    if (teaserVP) {
+      teaserVP.addEventListener('resize', liftAboveKeyboard);
+      teaserVP.addEventListener('scroll', liftAboveKeyboard);
+      input.addEventListener('focus', () => { [300, 800].forEach((ms) => setTimeout(liftAboveKeyboard, ms)); });
+      input.addEventListener('blur', () => setTimeout(liftAboveKeyboard, 0));
+    }
 
     // ── the questions typed into the placeholder ──
     // Like text.com: ~35 ms per character with an uneven rhythm, the full question stays ~2 s with a blinking
@@ -6082,7 +6128,7 @@ function toggleMenu(open) {
       const step = () => 20 + Math.random() * 30;
       const tick = (now) => {
         frame = requestAnimationFrame(tick);
-        if (now < nextAt || phoneWidth.matches) return;
+        if (now < nextAt) return;
         if (phase === 'wait') {
           phase = 'type';
           ph.classList.add('busy');
@@ -6269,8 +6315,8 @@ function toggleMenu(open) {
 
   function showPopUpSequentially() {
     if (widgetOpenedOnce || popUpSeen) return;
-    // the message field next to the launcher (teaser_input) shows the questions on desktop instead
-    if (widgetConfig.teaser_input === true && !window.matchMedia('(max-width: 768px)').matches) return;
+    // the message field next to the launcher (teaser_input) shows the questions instead, on every screen
+    if (teaserReplacesPopUps()) return;
     popUpContainer.classList.remove('hidden');
 
     const msgs = popUpContainer.querySelectorAll('.saicf-pop-up-message');
@@ -6282,6 +6328,14 @@ function toggleMenu(open) {
         }
       }, i * 1200);
     });
+  }
+
+  // Same conditions under which setUpTeaser shows the field (switch on, not hidden with its X, screen wide enough).
+  function teaserReplacesPopUps() {
+    if (widgetConfig.teaser_input !== true) return false;
+    if (window.matchMedia('(max-width: 319px)').matches) return false;
+    try { if (localStorage.getItem(`ultimo_teaser_dismissed-${botId}`) === '1') return false; } catch { /* storage blocked */ }
+    return true;
   }
 
   function hidePopUp() {
