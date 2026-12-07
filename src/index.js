@@ -589,9 +589,9 @@ async function initializeChatWidget() {
         transform: none;
         transition: transform .32s cubic-bezier(.34, 1.56, .64, 1) .06s, opacity .16s ease-out .06s;
       }
-      .saicf-default-icon:not(.saicf-icon-open):hover .saicf-bubble-hop { animation: saicf-bubble-hop .5s cubic-bezier(.45, 0, .3, 1) .14s 3 both; }
-      .saicf-default-icon:not(.saicf-icon-open):hover .saicf-bubble-hop:nth-child(2) { animation-delay: .23s; }
-      .saicf-default-icon:not(.saicf-icon-open):hover .saicf-bubble-hop:nth-child(3) { animation-delay: .32s; }
+      .saicf-default-icon:not(.saicf-icon-open):hover .saicf-bubble-hop { animation: saicf-bubble-hop .85s cubic-bezier(.45, 0, .3, 1) .16s 2 both; }
+      .saicf-default-icon:not(.saicf-icon-open):hover .saicf-bubble-hop:nth-child(2) { animation-delay: .31s; }
+      .saicf-default-icon:not(.saicf-icon-open):hover .saicf-bubble-hop:nth-child(3) { animation-delay: .46s; }
     }
     @keyframes saicf-bubble-hop {
       0%, 60%, 100% { transform: translateY(0); }
@@ -2810,7 +2810,7 @@ async function initializeChatWidget() {
     `;
   } else {
     // Default launcher icon (our own drawing): a white speech bubble whose inside is the button colour at rest. On
-    // hover (mouse only) the inside turns white and three dots in the button colour hop in a short wave, then rest;
+    // hover (mouse only) the inside turns white and three dots in the button colour hop in two calm waves, then rest;
     // leaving brings the dark inside back. Custom icon images keep their look.
     chatWidgetIcon.classList.add('saicf-default-icon');
     chatWidgetIcon.innerHTML = `
