@@ -341,6 +341,14 @@ function deriveDisclosureIconColor(themeColorHex) {
     }
     if (container && container.getAttribute('data-user-id')) {
       started = true;
+      // One widget per page. A page can carry this script twice (seen 07.12.2026 on a Wix site with two installs:
+      // two embeds, both copies mounted on the first container): two stacked launchers, two pop-up sets, two
+      // message fields. The first copy that starts wins; any later copy stays idle.
+      if (window.__ultimoBotsEmbedStarted) {
+        console.info('Ultimo Bots: the widget script is on this page more than once; this copy stays idle.');
+        return true;
+      }
+      window.__ultimoBotsEmbedStarted = true;
       initializeChatWidget();
       return true;
     }
