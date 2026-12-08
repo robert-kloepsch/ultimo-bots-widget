@@ -1712,6 +1712,9 @@ async function initializeChatWidget() {
       z-index:1;
     }
     .saicf-unread-badge.hidden{display:none;}
+    .saicf-unread-badge.pop{animation:saicf-badge-pop .32s cubic-bezier(.34, 1.56, .64, 1) both;}
+    @keyframes saicf-badge-pop{from{transform:scale(.3);opacity:0;}to{transform:none;opacity:1;}}
+    @media (prefers-reduced-motion: reduce){.saicf-unread-badge.pop{animation:none;}}
 
     /* ───────── predefined-question chips ───────── */
     .saicf-predefined-container{
@@ -5817,13 +5820,10 @@ function toggleMenu(open) {
   // the chat (with the pre-chat form on, the message waits for the form). Leaving the field empty (Esc, a click
   // elsewhere, the X above the top card) shrinks it back and the launcher returns; the X shows only while the cards
   // are open and hides nothing for good (Robert, 2026-12-08: no permanent hiding any more, old
-  // ultimo_teaser_dismissed-* keys are dropped). With the field on and attention pop-ups on, the welcome messages
-  // come after the pop-up delay as cards above the resting field (teaserGreet, called from showPopUpSequentially);
-  // the field stays small and the launcher stays, the X sends them away for the session like the pop-up's X, and a
-  // click into the field swaps them for the question cards.
-  // TEASER_GREET_WITH_QUESTIONS: the other option (not chosen yet): the questions come along under the welcome cards.
-  const TEASER_GREET_WITH_QUESTIONS = false;
-  let teaserGreet = null;
+  // ultimo_teaser_dismissed-* keys are dropped). With the field on, the attention setting (pop_up_messages) no longer
+  // pops the welcome messages up: after the delay the launcher gets the red unread badge instead (showWelcomeBadge,
+  // from showPopUpSequentially; Robert 2026-12-08). Real messages from the team still show as cards, above the row of
+  // field and launcher.
   (function setUpTeaser() {
     if (widgetConfig.teaser_input !== true) return;
     // the X no longer hides the field for good: drop the old mark (used 2026-12-07 until 2026-12-08)
@@ -5845,11 +5845,11 @@ function toggleMenu(open) {
     if (verticalAlignment === 'elevated') teaser.classList.add('elevated');
     // corners like the launcher's (% of the height); the portal preview sets the same property while a slider moves
     const teaserRadius = Number(widgetBorderRadius);
+    popUpContainer.classList.add('with-field');
     teaser.style.setProperty('--saicf-teaser-r', String(Number.isFinite(teaserRadius) ? Math.min(50, Math.max(0, teaserRadius)) : 50));
     teaser.innerHTML = `
       <div class="saicf-teaser-zone" aria-hidden="true"></div>
       <button type="button" class="saicf-teaser-hide"><svg viewBox="0 0 12 12" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" d="M3 3l6 6M9 3 3 9"/></svg></button>
-      <div class="saicf-teaser-greet"></div>
       <div class="saicf-teaser-cards"></div>
       <form class="saicf-teaser-field" novalidate>
         <input class="saicf-teaser-input" type="text" autocomplete="off" maxlength="2000">
@@ -5858,7 +5858,6 @@ function toggleMenu(open) {
       </form>`;
     const hideBtn = teaser.querySelector('.saicf-teaser-hide');
     const cards = teaser.querySelector('.saicf-teaser-cards');
-    const greet = teaser.querySelector('.saicf-teaser-greet');
     const form = teaser.querySelector('.saicf-teaser-field');
     const input = teaser.querySelector('.saicf-teaser-input');
     const ph = teaser.querySelector('.saicf-teaser-ph');
@@ -5992,18 +5991,9 @@ function toggleMenu(open) {
         margin-bottom: 8px;
       }
       .saicf-teaser.open .saicf-teaser-cards { display: flex; }
-      /* welcome cards above the resting field (attention pop-ups on): as wide as the small field, on its side */
-      .saicf-teaser-greet {
-        display: none;
-        flex-direction: column;
-        gap: 8px;
-        width: 228px;
-        max-width: 100%;
-        margin-bottom: 8px;
-      }
-      .saicf-teaser.greet:not(.open) .saicf-teaser-greet { display: flex; }
-      .saicf-teaser-greet .saicf-teaser-card { white-space: pre-line; overflow-wrap: anywhere; animation-delay: 0s; }
-      .saicf-teaser-greet .saicf-teaser-card:not(.show) { display: none; }
+      /* team messages (live chat) while the chat is closed: above the row of field and launcher, edge to edge with it */
+      .saicf-pop-up-container.with-field { width: calc(236px + var(--widget-size)); max-width: calc(100vw - 40px); }
+      .saicf-pop-up-container.with-field.under-field { visibility: hidden; pointer-events: none; }
       .saicf-teaser-card {
         display: block;
         width: 100%;
@@ -6070,8 +6060,7 @@ function toggleMenu(open) {
       .saicf-teaser.align-left .saicf-teaser-hide { left: auto; right: 0; }
       .saicf-teaser-hide svg { width: 12px; height: 12px; display: block; flex: none; }
       .saicf-teaser-hide:hover { background: rgb(227, 227, 227); color: #111; }
-      .saicf-teaser.greet.greet-x:not(.open) .saicf-teaser-hide { animation: saicf-teaser-x-up .22s ease-out both; }
-      .saicf-teaser.open .saicf-teaser-hide, .saicf-teaser.greet.greet-x .saicf-teaser-hide {
+      .saicf-teaser.open .saicf-teaser-hide {
         opacity: 1;
         visibility: visible;
         transition: opacity 80ms linear 0s, visibility 0s linear 0s, background-color .15s ease;
@@ -6107,7 +6096,10 @@ function toggleMenu(open) {
         /* phones: the field fills the row, from the same margin on the left as the launcher has on the right */
         .saicf-teaser { left: 20px; right: 20px; width: auto; max-width: none; }
         .saicf-teaser.align-left { left: 25px; right: 25px; }
-        .saicf-teaser-field, .saicf-teaser-zone, .saicf-teaser-greet { width: calc(100% - var(--widget-size) - 8px); }
+        .saicf-teaser-field, .saicf-teaser-zone { width: calc(100% - var(--widget-size) - 8px); }
+        /* team messages above the row: from the left margin to the right one, like the field and launcher */
+        .saicf-pop-up-container.with-field { left: 20px !important; right: 20px !important; width: auto; max-width: none; }
+        .saicf-pop-up-container.with-field.align-left { left: 25px !important; right: 25px !important; }
         .saicf-teaser-scrim, .saicf-teaser-scrim.align-left { background: linear-gradient(to top, rgba(0, 0, 0, .18), rgba(0, 0, 0, .08) 40%, rgba(0, 0, 0, 0) 75%); }
       }
       @media (max-width: 319px) { .saicf-teaser { display: none !important; } }
@@ -6134,7 +6126,6 @@ function toggleMenu(open) {
         window.removeEventListener('scroll', onWaitScroll);
         clearTimeout(waitTimer);
         teaser.classList.remove('waiting');
-        if (greetPending) showGreet();
       };
       const onWaitScroll = () => {
         if (Math.abs(window.scrollY - startY) > window.innerHeight / 3) arrive();
@@ -6227,12 +6218,12 @@ function toggleMenu(open) {
     const isOpen = () => teaser.classList.contains('expanded');
     function expand() {
       if (isOpen()) return;
-      if (teaser.classList.contains('greet') || greetPending) endGreet(true);
       stopTyping();
       ph.classList.add('off');
       input.placeholder = placeholder;
       teaser.classList.add('expanded');
       chatWidgetIcon.classList.add('saicf-launcher-tucked');
+      popUpContainer.classList.add('under-field');
       if (questions.length) { teaser.classList.add('open'); scrim.classList.add('on'); }
       // agent messages that wait in a pop-up stay above the launcher; anything else there closes (counts as seen)
       if (!popUpContainer.classList.contains('hidden') && !popUpContainer.querySelector('.saicf-agent-pop-up')) {
@@ -6241,56 +6232,11 @@ function toggleMenu(open) {
         markPopUpSeen();
       }
     }
-    // ── welcome cards above the resting field (see TEASER_GREET_WITH_QUESTIONS above) ──
-    const greetTexts = welcomeMessages.map((m) => String(m ?? '').trim()).filter(Boolean);
-    let greetTimers = [];
-    let greetPending = false;
-    // The cards are built up front and only revealed (class show), so the portal's live preview can show the end
-    // state (teaser classes greet + greet-x, every card .show) without running the timers.
-    const greetCards = (greetTexts.length ? [
-      ...greetTexts.map((text) => ({ text, welcome: true })),
-      ...(TEASER_GREET_WITH_QUESTIONS ? questions.map((text) => ({ text, welcome: false })) : []),
-    ] : []).map((item) => {
-      const card = document.createElement('button');
-      card.type = 'button';
-      card.className = 'saicf-teaser-card';
-      card.textContent = item.text;
-      card.addEventListener('click', () => {
-        endGreet(true);
-        if (item.welcome) openChatWindow(); else submit(item.text);
-      });
-      greet.appendChild(card);
-      return card;
-    });
-    function showGreet() {
-      if (widgetOpenedOnce || popUpSeen || !greetCards.length) return;
-      // not yet on screen (phones wait for a scroll) or already open: show once the field is there and small
-      if (teaser.classList.contains('hidden') || teaser.classList.contains('waiting') || isOpen()) { greetPending = true; return; }
-      greetPending = false;
-      teaser.classList.add('greet');
-      greetCards.forEach((card, i) => {
-        // one after another every 1.2 s, like the pop-up above the launcher
-        greetTimers.push(setTimeout(() => {
-          if (!teaser.classList.contains('greet')) return;
-          card.classList.add('show');
-          if (i === 0) teaser.classList.add('greet-x');
-        }, i * 1200));
-      });
-    }
-    function endGreet(seen) {
-      greetPending = false;
-      greetTimers.forEach(clearTimeout);
-      greetTimers = [];
-      teaser.classList.remove('greet', 'greet-x');
-      greetCards.forEach((card) => card.classList.remove('show'));
-      if (seen) { widgetOpenedOnce = true; markPopUpSeen(); }
-    }
-    teaserGreet = showGreet;
-
     function collapse() {
       teaser.classList.remove('open', 'expanded');
       scrim.classList.remove('on');
       chatWidgetIcon.classList.remove('saicf-launcher-tucked');
+      popUpContainer.classList.remove('under-field');
     }
     function rest() {
       // small again; the typing comes back unless the visitor left text in the field
@@ -6303,7 +6249,7 @@ function toggleMenu(open) {
     function sync() {
       const show = !chatWindow.classList.contains('show');
       teaser.classList.toggle('hidden', !show);
-      if (!show) { endGreet(false); collapse(); stopTyping(); return; }
+      if (!show) { collapse(); stopTyping(); return; }
       if (shadowRoot.activeElement && teaser.contains(shadowRoot.activeElement)) return;
       rest();
     }
@@ -6323,7 +6269,7 @@ function toggleMenu(open) {
     document.addEventListener('pointerdown', (e) => {
       if (teaser.classList.contains('hidden')) return;
       const path = typeof e.composedPath === 'function' ? e.composedPath() : [];
-      if (path.includes(form) || path.includes(cards) || path.includes(greet) || path.includes(hideBtn)) return;
+      if (path.includes(form) || path.includes(cards) || path.includes(hideBtn)) return;
       if (isOpen() || (shadowRoot.activeElement === input)) { input.blur(); rest(); }
     }, true);
     document.addEventListener('keydown', (e) => {
@@ -6340,8 +6286,6 @@ function toggleMenu(open) {
     hideBtn.addEventListener('click', (e) => {
       e.preventDefault();
       e.stopPropagation();
-      // welcome cards on the small field: away for this session, like the pop-up's X
-      if (teaser.classList.contains('greet') && !isOpen()) { endGreet(true); return; }
       // closes the questions and shrinks the field; a click into the field brings them back
       input.blur();
       rest();
@@ -6423,8 +6367,8 @@ function toggleMenu(open) {
 
   function showPopUpSequentially() {
     if (widgetOpenedOnce || popUpSeen) return;
-    // with the message field next to the launcher (teaser_input) the welcome messages show as cards above the field
-    if (teaserReplacesPopUps()) { if (teaserGreet) teaserGreet(); return; }
+    // with the message field next to the launcher (teaser_input) the welcome messages wait behind the red badge
+    if (teaserReplacesPopUps()) { showWelcomeBadge(); return; }
     const msgs = popUpContainer.querySelectorAll('.saicf-pop-up-message');
     if (!msgs.length) return;
     popUpContainer.classList.remove('hidden');
@@ -6458,14 +6402,30 @@ function toggleMenu(open) {
   // we surface it both as an attention pop-up (reusing the pop-up container
   // styling) and as a red unread-count badge on the minimized icon.
   let unreadAgentCount = 0;
+  // Message field on + attention setting on: the welcome messages wait as unread ones (the badge counts them, normally
+  // 1); opening the chat shows them as its first messages and clears the count (clearUnreadAgentMessages).
+  let welcomeUnread = 0;
 
   function updateUnreadBadge() {
-    if (unreadAgentCount > 0) {
-      unreadBadge.textContent = unreadAgentCount > 99 ? '99+' : String(unreadAgentCount);
-      unreadBadge.classList.remove('hidden');
+    const total = unreadAgentCount + welcomeUnread;
+    if (total > 0) {
+      unreadBadge.textContent = total > 99 ? '99+' : String(total);
+      if (unreadBadge.classList.contains('hidden')) {
+        unreadBadge.classList.remove('hidden', 'pop');
+        forceReflow(unreadBadge);
+        unreadBadge.classList.add('pop');
+      }
     } else {
       unreadBadge.classList.add('hidden');
     }
+  }
+
+  function showWelcomeBadge() {
+    if (widgetOpenedOnce || popUpSeen) return;
+    const n = welcomeMessages.filter((m) => String(m ?? '').trim()).length;
+    if (!n) return; // no welcome message, nothing waits
+    welcomeUnread = n;
+    updateUnreadBadge();
   }
 
   function showAgentMessagePopUp(content) {
@@ -6508,6 +6468,7 @@ function toggleMenu(open) {
 
   function clearUnreadAgentMessages() {
     unreadAgentCount = 0;
+    welcomeUnread = 0;
     updateUnreadBadge();
     popUpContainer.querySelectorAll('.saicf-agent-pop-up').forEach(n => n.remove());
     // If nothing else is left in the pop-up container, collapse it.
