@@ -610,14 +610,12 @@ async function initializeChatWidget() {
       .saicf-bubble-core, .saicf-bubble-dot { transition: opacity .2s ease !important; transform: none !important; }
     }
     .saicf-close-chev { width: 60%; height: 60%; display: block; overflow: visible; }
-    .saicf-close-chev polyline { stroke-dasharray: 20; stroke-dashoffset: 0; }
-    @media (hover: hover) {
-      .saicf-chat-widget-icon.saicf-icon-open:hover .saicf-close-hover-dip .saicf-close-chev {
-        animation: saicf-chev-dip .85s cubic-bezier(.45, 0, .3, 1) .08s 2 both;
-      }
-      .saicf-chat-widget-icon.saicf-icon-open:hover .saicf-close-hover-draw polyline {
-        animation: saicf-chev-draw .85s cubic-bezier(.65, 0, .35, 1) .08s 2 both;
-      }
+    .saicf-close-chev polyline { stroke-dasharray: 20 40; stroke-dashoffset: 0; }
+    .saicf-close-hover-dip.saicf-chev-run .saicf-close-chev {
+      animation: saicf-chev-dip .85s cubic-bezier(.45, 0, .3, 1) .08s 1 both;
+    }
+    .saicf-close-hover-draw.saicf-chev-run polyline {
+      animation: saicf-chev-draw .7s cubic-bezier(.45, 0, .3, 1) .08s 1 both;
     }
     @keyframes saicf-chev-dip {
       0%, 100% { transform: translateY(0); }
@@ -626,14 +624,10 @@ async function initializeChatWidget() {
       78% { transform: translateY(1%); }
     }
     @keyframes saicf-chev-draw {
-      /* the line runs out to the right and draws in again from the left; hidden for the instant it is empty, else the
-         round cap leaves a dot */
-      0% { stroke-dashoffset: 0; stroke-opacity: 1; }
-      40% { stroke-dashoffset: -19; stroke-opacity: 1; }
-      42% { stroke-dashoffset: -20; stroke-opacity: 0; }
-      42.01% { stroke-dashoffset: 20; stroke-opacity: 0; }
-      45% { stroke-dashoffset: 19; stroke-opacity: 1; }
-      100% { stroke-dashoffset: 0; stroke-opacity: 1; }
+      /* once: both arms draw back a little towards the tip and out again; at least 70 % of the line stays visible
+         (Robert 2026-12-08: the full run-out twice was too much) */
+      0%, 100% { stroke-dasharray: 20 40; stroke-dashoffset: 0; }
+      45% { stroke-dasharray: 14 40; stroke-dashoffset: -3; }
     }
     @media (prefers-reduced-motion: reduce) {
       .saicf-close-chev, .saicf-close-chev polyline { animation: none !important; }
@@ -2903,8 +2897,9 @@ async function initializeChatWidget() {
   // as the close button (see .saicf-icon-open).
   // Drawn as one stroke (same size and weight as the former filled glyph) so it can move on hover, as lively as the
   // three hopping dots on the closed launcher (.saicf-close-chev):
-  //   'dip'  = the chevron dips down twice with a soft spring and settles (pointing where the chat goes)
-  //   'draw' = its line draws itself again from left to right, twice
+  //   'dip'  = the chevron dips down once with a soft spring and settles (pointing where the chat goes)
+  //   'draw' = both arms draw back a little towards the tip and out again, once (at least 70 % of the line stays)
+  // One run per mouse entry; the run always finishes, also when the pointer leaves in the middle of it.
   const CLOSE_HOVER_STYLE = 'draw';
   const iconCloseFace = document.createElement('div');
   iconCloseFace.className = `saicf-icon-close saicf-close-hover-${CLOSE_HOVER_STYLE}`;
@@ -2915,6 +2910,13 @@ async function initializeChatWidget() {
     </svg>
   `;
   chatWidgetIcon.appendChild(iconCloseFace);
+  const canHover = !!(window.matchMedia && window.matchMedia('(hover: hover)').matches);
+  chatWidgetIcon.addEventListener('mouseenter', () => {
+    if (!canHover || !chatWidgetIcon.classList.contains('saicf-icon-open')) return;
+    if (iconCloseFace.classList.contains('saicf-chev-run')) return;
+    iconCloseFace.classList.add('saicf-chev-run');
+  });
+  iconCloseFace.addEventListener('animationend', () => iconCloseFace.classList.remove('saicf-chev-run'));
   // Unread-agent-message badge overlay on the minimized icon. Appended AFTER
   // the icon's innerHTML is set so it isn't overwritten.
   const unreadBadge = document.createElement('div');
