@@ -634,7 +634,7 @@ async function initializeChatWidget() {
       height: 620px;
       background-color: transparent;
       border: none;
-      border-radius: 16px;
+      border-radius: calc(16px * var(--saicf-rk, 1));
       /* Clip children to the rounded corners — the footer/input row has
          its own opaque background and would otherwise paint square
          bottom corners over the radius. */
@@ -659,7 +659,7 @@ async function initializeChatWidget() {
     .saicf-chat-header {
       color: white;
       padding: 10px var(--saicf-gutter);
-      border-radius: 16px 16px 0px 0px;
+      border-radius: calc(16px * var(--saicf-rk, 1)) calc(16px * var(--saicf-rk, 1)) 0px 0px;
       display: flex;
       flex-direction: column;
     }
@@ -902,7 +902,7 @@ async function initializeChatWidget() {
       transform: translateX(-50%);
       width: 32px;
       height: 32px;
-      border-radius: 50%;
+      border-radius: calc(50% * var(--saicf-rk, 1));
       border: 1px solid #e0e0e0;
       background: #fff;
       color: #555;
@@ -958,7 +958,7 @@ async function initializeChatWidget() {
       flex: 1 !important;
       padding: 10px !important;
       border: 1px solid #ccc !important;
-      border-radius: 8px !important;
+      border-radius: calc(8px * var(--saicf-rk, 1)) !important;
       outline: none !important;
       font-size: 16px !important;
       font-family: inherit !important;
@@ -982,7 +982,7 @@ async function initializeChatWidget() {
       padding-right: 15px;
       color: white;
       border: none;
-      border-radius: 10px;
+      border-radius: calc(10px * var(--saicf-rk, 1));
       cursor: pointer;
       transition: background-color 0.4s ease, transform 0.2s ease;
       height: 44px;
@@ -1001,7 +1001,7 @@ async function initializeChatWidget() {
       display: flex;
       align-items: flex-end;
       min-width: 0;
-      border-radius: 8px;
+      border-radius: calc(8px * var(--saicf-rk, 1));
       background: #fff;
       box-shadow: inset 0 0 0 1px #ccc;
     }
@@ -1021,7 +1021,7 @@ async function initializeChatWidget() {
       min-height: 36px;
       margin: 0 4px 4px 0;
       padding: 0;
-      border-radius: 50%;
+      border-radius: calc(50% * var(--saicf-rk, 1));
       background: transparent;
       color: #6b6b76;
     }
@@ -1036,8 +1036,8 @@ async function initializeChatWidget() {
     .saicf-file-tray { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 12px 6px; }
     .saicf-file-tray[hidden] { display: none; }
     .saicf-file-chip { display: inline-flex; align-items: center; gap: 6px; max-width: 200px; padding: 3px 4px 3px 3px;
-      border: 1px solid #e2e2e8; border-radius: 10px; background: #fff; font-size: 12px; color: #2b2b33; pointer-events: auto; }
-    .saicf-file-chip img, .saicf-file-chip .saicf-file-doc { width: 34px; height: 34px; border-radius: 7px; object-fit: cover;
+      border: 1px solid #e2e2e8; border-radius: calc(10px * var(--saicf-rk, 1)); background: #fff; font-size: 12px; color: #2b2b33; pointer-events: auto; }
+    .saicf-file-chip img, .saicf-file-chip .saicf-file-doc { width: 34px; height: 34px; border-radius: calc(7px * var(--saicf-rk, 1)); object-fit: cover;
       flex: 0 0 auto; }
     .saicf-file-chip .saicf-file-doc { display: inline-flex; align-items: center; justify-content: center; background: #f0f0f3;
       color: #5b5b66; font-weight: 700; font-size: 10px; }
@@ -1049,9 +1049,9 @@ async function initializeChatWidget() {
     .saicf-file-chip button:hover { color: #2b2b33; transform: none; background: transparent !important; }
     .saicf-file-note { flex-basis: 100%; font-size: 11px; color: #75757f; line-height: 1.35; }
     .saicf-sent-files { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; margin-bottom: 4px; }
-    .saicf-sent-files img { width: 120px; height: 90px; object-fit: cover; border-radius: 10px; display: block; }
+    .saicf-sent-files img { width: 120px; height: 90px; object-fit: cover; border-radius: calc(10px * var(--saicf-rk, 1)); display: block; }
     .saicf-sent-files .saicf-sent-doc { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px;
-      border-radius: 10px; background: rgba(255,255,255,.22); font-size: 13px; }
+      border-radius: calc(10px * var(--saicf-rk, 1)); background: rgba(255,255,255,.22); font-size: 13px; }
     .saicf-chat-window.saicf-drop-active .saicf-chat-footer { box-shadow: inset 0 0 0 2px #8a8a96; }
     .saicf-mic-btn[disabled] { opacity: .45; cursor: not-allowed; }
     .saicf-recording > .saicf-input-field,
@@ -1065,7 +1065,7 @@ async function initializeChatWidget() {
       height: 44px;
       padding: 0 4px;
       border: 1px solid #ccc;
-      border-radius: 8px;
+      border-radius: calc(8px * var(--saicf-rk, 1));
       background: #fff;
       box-sizing: border-box;
     }
@@ -1079,7 +1079,7 @@ async function initializeChatWidget() {
       min-height: 34px;
       margin: 0;
       padding: 0;
-      border-radius: 50%;
+      border-radius: calc(50% * var(--saicf-rk, 1));
     }
     .saicf-input-send-container .saicf-voice-bar button:hover { transform: none; }
     .saicf-input-send-container button.saicf-voice-cancel { background: #f0f0f3; color: #4a4a55; }
@@ -1134,7 +1134,7 @@ async function initializeChatWidget() {
       max-width: 80%;
       margin: 5px 0;
       padding: 5px;
-      border-radius: 10px;
+      border-radius: calc(10px * var(--saicf-rk, 1));
       display: inline-block;
     }
     /* Bot and agent bubbles are white on white, so their padding is pure
@@ -1158,7 +1158,7 @@ async function initializeChatWidget() {
     .widget-user-message {
       align-self: flex-end !important;
       color: white !important;
-      border-radius: 8px !important;
+      border-radius: calc(8px * var(--saicf-rk, 1)) !important;
       padding: 8px !important;
       font-size: 15px !important;
       position: relative;
@@ -1182,7 +1182,7 @@ async function initializeChatWidget() {
       align-self: flex-start !important;
       background-color: #ffffff !important;
       color: rgb(43, 43, 43) !important;
-      border-radius: 8px;
+      border-radius: calc(8px * var(--saicf-rk, 1));
       font-size: 15px !important;
     }
     /* Headings inside bot bubbles: same size as paragraph */
@@ -1215,7 +1215,7 @@ async function initializeChatWidget() {
       align-self: flex-start !important;
       background-color: #ffffff !important;
       color: rgb(43, 43, 43) !important;
-      border-radius: 8px;
+      border-radius: calc(8px * var(--saicf-rk, 1));
       font-size: 15px !important;
     }
     .widget-agent-message h1,
@@ -1261,7 +1261,7 @@ async function initializeChatWidget() {
       color: #666;
       font-size: 12px;
       padding: 4px 12px;
-      border-radius: 12px;
+      border-radius: calc(12px * var(--saicf-rk, 1));
       display: inline-flex;
       align-items: center;
       gap: 6px;
@@ -1274,7 +1274,7 @@ async function initializeChatWidget() {
       flex-direction: column;
       gap: 8px;
       padding: 8px 14px;
-      border-radius: 14px;
+      border-radius: calc(14px * var(--saicf-rk, 1));
     }
     /* Inner row holding the text and the waiting dots. */
     .saicf-notice-line {
@@ -1302,7 +1302,7 @@ async function initializeChatWidget() {
       font-size: 11px;
       line-height: 19px;
       padding: 0 16px;
-      border-radius: 10px;
+      border-radius: calc(10px * var(--saicf-rk, 1));
       cursor: pointer;
       flex-shrink: 0;
       white-space: nowrap;
@@ -1325,7 +1325,7 @@ async function initializeChatWidget() {
     }
     .saicf-confirm-box {
       background: #fff;
-      border-radius: 14px;
+      border-radius: calc(14px * var(--saicf-rk, 1));
       padding: 20px 24px;
       max-width: 280px;
       width: 85%;
@@ -1346,7 +1346,7 @@ async function initializeChatWidget() {
     .saicf-confirm-actions button {
       flex: 1;
       padding: 8px 0;
-      border-radius: 8px;
+      border-radius: calc(8px * var(--saicf-rk, 1));
       border: none;
       font-size: 13px;
       font-weight: 500;
@@ -1444,7 +1444,7 @@ async function initializeChatWidget() {
       display: flex;
       flex-direction: column;
       background: #fff;
-      border-radius: 10px;
+      border-radius: calc(10px * var(--saicf-rk, 1));
       margin: 7px 0;
       padding: 0 5px;
       max-width: calc(100% - 48px);
@@ -1725,7 +1725,7 @@ async function initializeChatWidget() {
       border: 1px solid #e8e8e8ff;
       background: transparent;
       color:#333;
-      border-radius:20px;
+      border-radius:calc(20px * var(--saicf-rk, 1));
       padding:6px 12px;
       font-size:14px;
       white-space:nowrap;
@@ -1778,7 +1778,7 @@ async function initializeChatWidget() {
       color: #5616ea;
       background: #f5f1ff;
       border: 1px solid #e0d4ff;
-      border-radius: 999px;
+      border-radius: calc(13px * var(--saicf-rk, 1));
       cursor: pointer;
       margin-bottom: -4px;
       font-family: inherit;
@@ -1842,7 +1842,7 @@ async function initializeChatWidget() {
       color: #1f2937;
       border: 1px solid rgba(0,0,0,.08);
       box-shadow: 0 8px 24px rgba(0,0,0,.15);
-      border-radius: 10px;
+      border-radius: calc(10px * var(--saicf-rk, 1));
       padding: 6px;
       z-index: 2147483647; /* above header */
       opacity: 0;
@@ -1866,7 +1866,7 @@ async function initializeChatWidget() {
       background: transparent;
       font: inherit;
       color: inherit;
-      border-radius: 8px;
+      border-radius: calc(8px * var(--saicf-rk, 1));
       cursor: pointer;
       text-align: left;
     }
@@ -2001,7 +2001,7 @@ async function initializeChatWidget() {
       flex: 1;
       background: #fff;
       min-height: 0;
-      border-radius: 0 0 16px 16px;
+      border-radius: 0 0 calc(16px * var(--saicf-rk, 1)) calc(16px * var(--saicf-rk, 1));
     }
 
     .saicf-config-spinner {
@@ -2028,7 +2028,7 @@ async function initializeChatWidget() {
       text-align: center;
       background: #fff;
       overflow-y: auto;
-      border-radius: 0 0 16px 16px;
+      border-radius: 0 0 calc(16px * var(--saicf-rk, 1)) calc(16px * var(--saicf-rk, 1));
     }
 
     .saicf-pre-chat-header {
@@ -2087,7 +2087,7 @@ async function initializeChatWidget() {
     .saicf-pre-chat-field input {
       padding: 11px 12px;
       border: 1px solid #ddd;
-      border-radius: 8px;
+      border-radius: calc(8px * var(--saicf-rk, 1));
       font-size: 15px;
       transition: border-color 0.2s ease, box-shadow 0.2s ease;
       outline: none;
@@ -2111,7 +2111,7 @@ async function initializeChatWidget() {
       background-color: #5616ea;
       color: white;
       border: none;
-      border-radius: 8px;
+      border-radius: calc(8px * var(--saicf-rk, 1));
       padding: 12px 28px;
       font-size: 15px;
       font-weight: 600;
@@ -2185,7 +2185,7 @@ async function initializeChatWidget() {
       align-items: center;
       gap: 4px;
       background-color: #f0f0f0;
-      border-radius: 16px;
+      border-radius: calc(16px * var(--saicf-rk, 1));
       border-bottom-left-radius: 4px;
       padding: 10px 14px;
     }
@@ -2254,7 +2254,7 @@ async function initializeChatWidget() {
       flex-direction: column;
       background: #ffffff;
       border: 1px solid #ececf1;
-      border-radius: 16px;
+      border-radius: calc(16px * var(--saicf-rk, 1));
       overflow: hidden;
       text-decoration: none;
       color: inherit;
@@ -2313,7 +2313,7 @@ async function initializeChatWidget() {
       color: #2c2c3a;
       background: rgba(255, 255, 255, 0.92);
       backdrop-filter: blur(6px);
-      border-radius: 999px;
+      border-radius: calc(10px * var(--saicf-rk, 1));
       box-shadow: 0 1px 3px rgba(20, 20, 40, 0.12);
       text-transform: capitalize;
     }
@@ -2392,7 +2392,7 @@ async function initializeChatWidget() {
       transform: translateY(-50%);
       width: 34px;
       height: 34px;
-      border-radius: 999px;
+      border-radius: calc(50% * var(--saicf-rk, 1));
       border: 1px solid #ececf1;
       background: #ffffff;
       color: #3a3550;
@@ -2428,7 +2428,7 @@ async function initializeChatWidget() {
       margin-top: 9px;
       padding: 8px 10px;
       border: none;
-      border-radius: 10px;
+      border-radius: calc(10px * var(--saicf-rk, 1));
       background: #3a3550;
       color: #ffffff;
       font-family: inherit;
@@ -2454,13 +2454,13 @@ async function initializeChatWidget() {
       background: rgba(15, 15, 25, 0.35);
       -webkit-backdrop-filter: blur(7px);
       backdrop-filter: blur(7px);
-      border-radius: 16px;
+      border-radius: calc(16px * var(--saicf-rk, 1));
       animation: ub-pc-sheet-fade 0.18s ease;
     }
     @keyframes ub-pc-sheet-fade { from { opacity: 0; } to { opacity: 1; } }
     .ub-pc-sheet {
       background: #ffffff;
-      border-radius: 20px;
+      border-radius: calc(20px * var(--saicf-rk, 1));
       margin: 10px;
       padding: 20px;
       box-shadow: 0 18px 48px rgba(10, 10, 25, 0.22);
@@ -2491,7 +2491,7 @@ async function initializeChatWidget() {
       align-items: center;
       justify-content: center;
       border: none;
-      border-radius: 8px;
+      border-radius: calc(8px * var(--saicf-rk, 1));
       background: transparent;
       color: #111219;
       cursor: pointer;
@@ -2515,7 +2515,7 @@ async function initializeChatWidget() {
       appearance: none;
       padding: 12px 42px 12px 14px;
       border: 1px solid #e4e4ea;
-      border-radius: 12px;
+      border-radius: calc(12px * var(--saicf-rk, 1));
       background-color: #ffffff;
       background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236b7078' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
       background-repeat: no-repeat;
@@ -2531,7 +2531,7 @@ async function initializeChatWidget() {
     .ub-pc-sheet-select:hover { border-color: #cfcfd8; }
     .ub-pc-sheet-panel {
       background: #f5f5f7;
-      border-radius: 16px;
+      border-radius: calc(16px * var(--saicf-rk, 1));
       padding: 14px 16px;
       margin-top: 16px;
     }
@@ -2566,7 +2566,7 @@ async function initializeChatWidget() {
       box-sizing: border-box;
       padding: 13px 14px;
       border: none;
-      border-radius: 12px;
+      border-radius: calc(12px * var(--saicf-rk, 1));
       background: #3a3550;
       color: #ffffff;
       font-family: inherit;
@@ -2803,6 +2803,13 @@ async function initializeChatWidget() {
   }
   if (widgetBorderRadius != null) {
     chatWidgetIcon.style.borderRadius = `${widgetBorderRadius}%`;
+  }
+  // The same setting rounds the open chat (Robert 2026-12-08): every corner of the window, header, bubbles, chips, input,
+  // buttons and cards is its usual radius times --saicf-rk = setting / 50. So 50, the default, looks exactly as before,
+  // and 0 is square everywhere (phones show the window full screen, without corners).
+  {
+    const rk = Number(widgetBorderRadius);
+    container.style.setProperty('--saicf-rk', String(Number.isFinite(rk) ? Math.min(50, Math.max(0, rk)) / 50 : 1));
   }
   if (widgetSize != null) {
     chatWidgetIcon.style.height = `${widgetSize}px`;
