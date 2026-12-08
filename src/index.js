@@ -5978,9 +5978,9 @@ function toggleMenu(open) {
       .saicf-teaser-cards {
         display: none;
         flex-direction: column;
-        gap: 4px;
+        gap: 8px; /* one rhythm: between the cards, cards to field and X to the top card are all 8 px */
         width: 100%;
-        margin-bottom: 12px;
+        margin-bottom: 8px;
       }
       .saicf-teaser.open .saicf-teaser-cards { display: flex; }
       .saicf-teaser-card {
@@ -5988,10 +5988,10 @@ function toggleMenu(open) {
         width: 100%;
         margin: 0;
         padding: 10px 16px;
-        border: 0;
+        border: 1px solid rgba(0, 0, 0, .06);
         border-radius: min(12px, calc(var(--saicf-teaser-r, 50) * .6px));
         background: #fff;
-        box-shadow: rgba(0, 0, 0, .14) 0 .48px 2.22px -1.17px, rgba(0, 0, 0, .12) 0 1.83px 8.42px -2.33px, rgba(0, 0, 0, .06) 0 8px 36.8px -3.5px;
+        box-shadow: rgba(0, 0, 0, .16) 0 1px 3px -1px, rgba(0, 0, 0, .14) 0 4px 12px -3px, rgba(0, 0, 0, .08) 0 12px 32px -6px;
         color: #111;
         text-align: left;
         font: 400 14px/1.5 var(--saicf-font-family, "DM Sans", sans-serif);
@@ -6054,6 +6054,20 @@ function toggleMenu(open) {
         visibility: visible;
         transition: opacity 80ms linear 0s, visibility 0s linear 0s, background-color .15s ease;
       }
+      /* A soft shade behind field and cards while the questions are open, so white cards read on a white page.
+         Desktop: a glow from the launcher's corner; phones: rising from the bottom edge. A tap on it closes the
+         questions like any click outside (it takes the tap, so no link of the page underneath fires). */
+      .saicf-teaser-scrim {
+        position: fixed;
+        inset: 0;
+        z-index: 999996;
+        background: radial-gradient(640px 560px at 100% 100%, rgba(0, 0, 0, .16), rgba(0, 0, 0, .07) 45%, rgba(0, 0, 0, 0) 78%);
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity .3s ease-out;
+      }
+      .saicf-teaser-scrim.align-left { background: radial-gradient(640px 560px at 0 100%, rgba(0, 0, 0, .16), rgba(0, 0, 0, .07) 45%, rgba(0, 0, 0, 0) 78%); }
+      .saicf-teaser-scrim.on { opacity: 1; pointer-events: auto; }
       .saicf-chat-widget-icon {
         transition: opacity .25s ease-out, transform .4s cubic-bezier(.22, 1, .36, 1);
       }
@@ -6072,14 +6086,20 @@ function toggleMenu(open) {
         .saicf-teaser { left: 20px; right: 20px; width: auto; max-width: none; }
         .saicf-teaser.align-left { left: 25px; right: 25px; }
         .saicf-teaser-field, .saicf-teaser-zone { width: calc(100% - var(--widget-size) - 8px); }
+        .saicf-teaser-scrim, .saicf-teaser-scrim.align-left { background: linear-gradient(to top, rgba(0, 0, 0, .18), rgba(0, 0, 0, .08) 40%, rgba(0, 0, 0, 0) 75%); }
       }
       @media (max-width: 319px) { .saicf-teaser { display: none !important; } }
       @media (prefers-reduced-motion: reduce) {
         .saicf-teaser, .saicf-teaser-card, .saicf-teaser.open .saicf-teaser-hide { animation: none; }
-        .saicf-teaser-field, .saicf-teaser-zone, .saicf-chat-widget-icon { transition: none; }
+        .saicf-teaser-field, .saicf-teaser-zone, .saicf-chat-widget-icon, .saicf-teaser-scrim { transition: none; }
       }
     `;
     shadowRoot.appendChild(style);
+    const scrim = document.createElement('div');
+    scrim.className = 'saicf-teaser-scrim';
+    scrim.setAttribute('aria-hidden', 'true');
+    if (horizontalAlignment === 'left') scrim.classList.add('align-left');
+    widgetRoot.appendChild(scrim);
     widgetRoot.appendChild(teaser);
 
     // Phones: like text.com the field comes in once the visitor scrolls a bit (a third of the screen) or after 15 s,
@@ -6189,7 +6209,7 @@ function toggleMenu(open) {
       input.placeholder = placeholder;
       teaser.classList.add('expanded');
       chatWidgetIcon.classList.add('saicf-launcher-tucked');
-      if (questions.length) teaser.classList.add('open');
+      if (questions.length) { teaser.classList.add('open'); scrim.classList.add('on'); }
       // agent messages that wait in a pop-up stay above the launcher; anything else there closes (counts as seen)
       if (!popUpContainer.classList.contains('hidden') && !popUpContainer.querySelector('.saicf-agent-pop-up')) {
         hidePopUp();
@@ -6199,6 +6219,7 @@ function toggleMenu(open) {
     }
     function collapse() {
       teaser.classList.remove('open', 'expanded');
+      scrim.classList.remove('on');
       chatWidgetIcon.classList.remove('saicf-launcher-tucked');
     }
     function rest() {
