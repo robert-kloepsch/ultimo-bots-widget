@@ -5841,12 +5841,12 @@ function toggleMenu(open) {
     teaser.style.setProperty('--saicf-teaser-r', String(Number.isFinite(teaserRadius) ? Math.min(50, Math.max(0, teaserRadius)) : 50));
     teaser.innerHTML = `
       <div class="saicf-teaser-zone" aria-hidden="true"></div>
-      <button type="button" class="saicf-teaser-hide"><svg viewBox="0 0 384 512" aria-hidden="true"><path fill="currentColor" d="M310.6 361.4 233.3 284l77.3-77.3c12.5-12.5 12.5-32.8 0-45.3-12.5-12.5-32.8-12.5-45.3 0L188 238.7 110.7 161.4c-12.5-12.5-32.8-12.5-45.3 0-12.5 12.5-12.5 32.8 0 45.3l77.3 77.3-77.3 77.3c-12.5 12.5-12.5 32.8 0 45.3 12.5 12.5 32.8 12.5 45.3 0L188 327.3l77.3 77.3c12.5 12.5 32.8 12.5 45.3 0 12.5-12.5 12.5-32.8 0-45.3z"/></svg></button>
+      <button type="button" class="saicf-teaser-hide"><svg viewBox="0 0 12 12" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" d="M3 3l6 6M9 3 3 9"/></svg></button>
       <div class="saicf-teaser-cards"></div>
       <form class="saicf-teaser-field" novalidate>
         <input class="saicf-teaser-input" type="text" autocomplete="off" maxlength="2000">
         <span class="saicf-teaser-ph" aria-hidden="true"><span class="saicf-teaser-ph-text"></span></span>
-        <button type="submit" class="saicf-teaser-send"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" d="M12 19V5M5.5 11.5 12 5l6.5 6.5"/></svg></button>
+        <button type="submit" class="saicf-teaser-send"><svg viewBox="0 0 20 20" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M10 16.5v-13M4.5 9 10 3.5 15.5 9"/></svg></button>
       </form>`;
     const hideBtn = teaser.querySelector('.saicf-teaser-hide');
     const cards = teaser.querySelector('.saicf-teaser-cards');
@@ -5903,7 +5903,7 @@ function toggleMenu(open) {
         box-shadow: rgba(0, 0, 0, .125) 0 .362176px .941657px -1px, rgba(0, 0, 0, .18) 0 3px 7.8px -2px;
         cursor: text;
         pointer-events: auto;
-        transition: width .4s cubic-bezier(.22, 1, .36, 1);
+        transition: width .5s cubic-bezier(.22, 1, .36, 1);
       }
       .saicf-teaser.expanded .saicf-teaser-field { width: 100%; }
       .saicf-teaser-input {
@@ -5971,7 +5971,7 @@ function toggleMenu(open) {
         cursor: pointer;
         transition: background-color .2s ease, color .2s ease, transform .25s cubic-bezier(.14, 0, 0, 1);
       }
-      .saicf-teaser-send svg { width: 18px; height: 18px; display: block; }
+      .saicf-teaser-send svg { width: 20px; height: 20px; display: block; flex: none; }
       .saicf-teaser-send:active { transform: scale(.92); }
       .saicf-teaser-send.ready { background: ${themeColor}; color: ${headerFontColor}; }
       .saicf-teaser-send.ready:hover { background: ${hoverColor}; }
@@ -6015,7 +6015,7 @@ function toggleMenu(open) {
         width: 228px;
         max-width: 100%;
         pointer-events: none;
-        transition: width .4s cubic-bezier(.22, 1, .36, 1);
+        transition: width .5s cubic-bezier(.22, 1, .36, 1);
       }
       .saicf-teaser.align-left .saicf-teaser-zone { left: auto; right: 0; }
       .saicf-teaser.expanded .saicf-teaser-zone { width: 100%; }
@@ -6025,7 +6025,7 @@ function toggleMenu(open) {
       .saicf-teaser-hide {
         position: absolute;
         bottom: calc(100% + 8px);
-        left: 5px;
+        left: 0;
         z-index: 2;
         width: 24px;
         height: 24px;
@@ -6042,12 +6042,12 @@ function toggleMenu(open) {
         opacity: 0;
         visibility: hidden;
         pointer-events: auto;
-        transition: opacity 80ms linear 160ms, visibility 0s linear 240ms, background-color .15s ease;
+        transition: background-color .15s ease;
       }
       .saicf-teaser.open .saicf-teaser-hide { animation: saicf-teaser-x-up .22s ease-out .06s both; }
       @keyframes saicf-teaser-x-up { from { transform: translateY(8px); } to { transform: none; } }
-      .saicf-teaser.align-left .saicf-teaser-hide { left: auto; right: 5px; }
-      .saicf-teaser-hide svg { width: 10px; height: 10px; display: block; }
+      .saicf-teaser.align-left .saicf-teaser-hide { left: auto; right: 0; }
+      .saicf-teaser-hide svg { width: 12px; height: 12px; display: block; flex: none; }
       .saicf-teaser-hide:hover { background: rgb(227, 227, 227); color: #111; }
       .saicf-teaser.open .saicf-teaser-hide {
         opacity: 1;
@@ -6069,7 +6069,7 @@ function toggleMenu(open) {
       .saicf-teaser-scrim.align-left { background: radial-gradient(640px 560px at 0 100%, rgba(0, 0, 0, .16), rgba(0, 0, 0, .07) 45%, rgba(0, 0, 0, 0) 78%); }
       .saicf-teaser-scrim.on { opacity: 1; pointer-events: auto; }
       .saicf-chat-widget-icon {
-        transition: opacity .25s ease-out, transform .4s cubic-bezier(.22, 1, .36, 1);
+        transition: opacity .3s ease-out, transform .5s cubic-bezier(.22, 1, .36, 1);
       }
       .saicf-chat-widget-icon.saicf-launcher-tucked {
         opacity: 0;
