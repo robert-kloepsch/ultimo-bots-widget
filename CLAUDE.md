@@ -49,8 +49,15 @@ renders a floating bubble + chat window inside a **Shadow DOM** on one host `<di
 
 ```bash
 npm ci            # node_modules may come from webflow-1.3.0; ci restores main's lockfile
-npm run build     # = webpack → dist/bundle.js, bundle.js.LICENSE.txt, index.html, cloud.png
+npm run build     # = webpack → dist/core/widget.<hash>.js (the widget), dist/bundle.js (loader), index.html, cloud.png
 ```
+
+- **Loader + core (branch feature/teaser-input-r9, not on main yet):** `dist/bundle.js` is a ~1 KB loader
+  ([`src/loader.js`](src/loader.js)); it fetches `dist/core/widget.<contenthash>.js` once the host page has painted its
+  first screen (LCP entry + viewport images or load event, at the latest 6 s), so the widget no longer competes with
+  the page's LCP. Core files are immutable and **never deleted by a build** (`clean.keep`): a cached loader must
+  find its core. A rollback restores a full `bundle.js` but keeps `dist/core/`. The portal Design preview
+  (`widgetSandbox.js`) follows the loader to the core. Measurements: `../outputs/widget-seo-speed-2026-12-08/`.
 
 - **Test on the dev box** (the only test environment): from this repo, `bash ../_deploy/sync-to-dev.sh ultimo-bots-widget`
   copies the working tree to the box, points it at the dev API and rebuilds; the bundle is then served at
@@ -58,7 +65,7 @@ npm run build     # = webpack → dist/bundle.js, bundle.js.LICENSE.txt, index.h
   The widget is not on Mutagen.
 - `dist/index.html` and [`test.html`](test.html) call the **production** API (hardcoded URLs, fixed bot ids);
   `test.html` even loads the live bundle. Use them for layout checks only.
-- **Deploy** (after approval): commit `dist/bundle.js` built from the committed source, push `main`. GitHub
+- **Deploy** (after approval): commit `dist/` (bundle.js and the new core file) built from the committed source, push `main`. GitHub
   Pages needs minutes to propagate; every customer gets it at once.
 
 ---
