@@ -71,6 +71,12 @@ function normalizeFontKey(fontFamily = '') {
     .trim();
 }
 
+function afterPageLoadIdle(fn) {
+  const idle = () => (window.requestIdleCallback ? window.requestIdleCallback(() => fn(), { timeout: 2000 }) : setTimeout(fn, 200));
+  if (document.readyState === 'complete') idle();
+  else window.addEventListener('load', idle, { once: true });
+}
+
 function ensureFontLoaded(fontFamily) {
   if (!fontFamily) return;
   const key = normalizeFontKey(fontFamily);
@@ -2833,7 +2839,9 @@ async function initializeChatWidget() {
   const fontFamily          = (widgetConfig.font_family && String(widgetConfig.font_family).trim())
     || '"DM Sans", sans-serif';
 
-  ensureFontLoaded(fontFamily);
+  // The font is not needed for the page's own first paint: it is fetched once the page has loaded and is idle
+  // (at most 2 s later); until then the widget text uses the fallback in the same stack (display=swap).
+  afterPageLoadIdle(() => ensureFontLoaded(fontFamily));
   shadowRoot.host.style.setProperty('--saicf-font-family', fontFamily);
 
   // widget_configurations.pulsing (the old pulsing launcher) is no longer read since 2026-12-07: off for every
