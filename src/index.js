@@ -202,14 +202,14 @@ const VOICE_TEXT = {
 // The message field next to the closed widget (widget_configurations.teaser_input): its placeholder
 // once the visitor clicks in (the owner's own chat placeholder wins), the send arrow and the hide button.
 const TEASER_TEXT = {
-  en: { placeholder: 'Write a message…', send: 'Send', hide: 'Hide' },
-  de: { placeholder: 'Nachricht schreiben…', send: 'Senden', hide: 'Ausblenden' },
-  fr: { placeholder: 'Écrivez un message…', send: 'Envoyer', hide: 'Masquer' },
-  it: { placeholder: 'Scrivi un messaggio…', send: 'Invia', hide: 'Nascondi' },
-  es: { placeholder: 'Escribe un mensaje…', send: 'Enviar', hide: 'Ocultar' },
-  pt: { placeholder: 'Escreva uma mensagem…', send: 'Enviar', hide: 'Ocultar' },
-  nl: { placeholder: 'Schrijf een bericht…', send: 'Versturen', hide: 'Verbergen' },
-  pl: { placeholder: 'Napisz wiadomość…', send: 'Wyślij', hide: 'Ukryj' },
+  en: { placeholder: 'Write a message…', send: 'Send', hide: 'Close' },
+  de: { placeholder: 'Nachricht schreiben…', send: 'Senden', hide: 'Schließen' },
+  fr: { placeholder: 'Écrivez un message…', send: 'Envoyer', hide: 'Fermer' },
+  it: { placeholder: 'Scrivi un messaggio…', send: 'Invia', hide: 'Chiudi' },
+  es: { placeholder: 'Escribe un mensaje…', send: 'Enviar', hide: 'Cerrar' },
+  pt: { placeholder: 'Escreva uma mensagem…', send: 'Enviar', hide: 'Fechar' },
+  nl: { placeholder: 'Schrijf een bericht…', send: 'Versturen', hide: 'Sluiten' },
+  pl: { placeholder: 'Napisz wiadomość…', send: 'Wyślij', hide: 'Zamknij' },
 };
 
 // Files and images in the chat (widget_configurations.attachments_enabled, Boost and up; backend
@@ -5803,21 +5803,24 @@ function toggleMenu(open) {
   });
 
   // ───────── Message field next to the closed widget (widget_configurations.teaser_input) ─────────
-  // A white pill beside the launcher. Phones get it too, like text.com: it comes in once the visitor scrolls a bit
-  // or after 15 s, its X stays visible (no hover), the text is 16 px so iOS does not zoom into the page on a tap, and
-  // it rides above the keyboard while focused. Screens under 320 px wide do not get it. Sizes follow
-  // text.com's field (60 px high, 228 px wide, 8 px from the launcher). While the chat is closed it types the agent's
+  // A white field beside the launcher; its corners follow the launcher's corner setting (widget_border_radius, in %
+  // of the height: 50 = pill, 0 = square). Phones get it too, like text.com: it comes in once the visitor scrolls a
+  // bit or after 15 s, the text is 16 px so iOS does not zoom into the page on a tap, it rides above the keyboard
+  // while focused, and on screens up to 600 px it fills the row from the left edge to the launcher (same margin on
+  // both sides). Screens under 320 px wide do not get it. Desktop sizes follow text.com's field (60 px high,
+  // 228 px wide, 8 px from the launcher). While the chat is closed it types the agent's
   // predefined questions into its placeholder, one after another (requestAnimationFrame, no timers that drift).
   // A click into it hides the launcher and the field grows into the launcher's place; the questions show as cards
   // above it. A card, or a typed message with Enter / the arrow, opens the chat and sends it like a message typed in
   // the chat (with the pre-chat form on, the message waits for the form). Leaving the field empty (Esc, a click
-  // elsewhere) shrinks it back and the launcher returns. The X above its corner hides it for good on this site
-  // (localStorage, per agent). With the field on, the automatic welcome pop-ups stay away on desktop (see
+  // elsewhere, the X above the top card) shrinks it back and the launcher returns; the X shows only while the cards
+  // are open and hides nothing for good (Robert, 2026-12-08: no permanent hiding any more, old
+  // ultimo_teaser_dismissed-* keys are dropped). With the field on, the automatic welcome pop-ups stay away (see
   // showPopUpSequentially); the pop-up setting itself is kept.
   (function setUpTeaser() {
     if (widgetConfig.teaser_input !== true) return;
-    const TEASER_KEY = `ultimo_teaser_dismissed-${botId}`;
-    try { if (localStorage.getItem(TEASER_KEY) === '1') return; } catch { /* storage blocked: show it */ }
+    // the X no longer hides the field for good: drop the old mark (used 2026-12-07 until 2026-12-08)
+    try { localStorage.removeItem(`ultimo_teaser_dismissed-${botId}`); } catch { /* storage blocked */ }
 
     const tText = TEASER_TEXT[String(resolveVisitorLanguage())] || TEASER_TEXT.en;
     const ownPlaceholder = String(widgetConfig.input_placeholder || '').trim();
@@ -5833,6 +5836,9 @@ function toggleMenu(open) {
     teaser.className = 'saicf-teaser hidden';
     if (horizontalAlignment === 'left') teaser.classList.add('align-left');
     if (verticalAlignment === 'elevated') teaser.classList.add('elevated');
+    // corners like the launcher's (% of the height); the portal preview sets the same property while a slider moves
+    const teaserRadius = Number(widgetBorderRadius);
+    teaser.style.setProperty('--saicf-teaser-r', String(Number.isFinite(teaserRadius) ? Math.min(50, Math.max(0, teaserRadius)) : 50));
     teaser.innerHTML = `
       <div class="saicf-teaser-zone" aria-hidden="true"></div>
       <button type="button" class="saicf-teaser-hide"><svg viewBox="0 0 384 512" aria-hidden="true"><path fill="currentColor" d="M310.6 361.4 233.3 284l77.3-77.3c12.5-12.5 12.5-32.8 0-45.3-12.5-12.5-32.8-12.5-45.3 0L188 238.7 110.7 161.4c-12.5-12.5-32.8-12.5-45.3 0-12.5 12.5-12.5 32.8 0 45.3l77.3 77.3-77.3 77.3c-12.5 12.5-12.5 32.8 0 45.3 12.5 12.5 32.8 12.5 45.3 0L188 327.3l77.3 77.3c12.5 12.5 32.8 12.5 45.3 0 12.5-12.5 12.5-32.8 0-45.3z"/></svg></button>
@@ -5892,12 +5898,12 @@ function toggleMenu(open) {
         height: 60px;
         margin: 0;
         padding: 0;
-        border-radius: 30px;
+        border-radius: calc(var(--saicf-teaser-r, 50) * .6px);
         background: #fff;
         box-shadow: rgba(0, 0, 0, .125) 0 .362176px .941657px -1px, rgba(0, 0, 0, .18) 0 3px 7.8px -2px;
         cursor: text;
         pointer-events: auto;
-        transition: width .28s cubic-bezier(.22, 1, .36, 1);
+        transition: width .4s cubic-bezier(.22, 1, .36, 1);
       }
       .saicf-teaser.expanded .saicf-teaser-field { width: 100%; }
       .saicf-teaser-input {
@@ -5907,7 +5913,7 @@ function toggleMenu(open) {
         margin: 0;
         padding: 1px 54px 1px 18px;
         border: 1px solid rgb(227, 227, 227);
-        border-radius: 30px;
+        border-radius: calc(var(--saicf-teaser-r, 50) * .6px);
         outline: 0;
         background: #fff;
         box-shadow: none;
@@ -5915,7 +5921,8 @@ function toggleMenu(open) {
         font: 400 14px/1.4 var(--saicf-font-family, "DM Sans", sans-serif);
         transition: border-color .3s cubic-bezier(.33, 0, .67, 1);
       }
-      .saicf-teaser-input:focus { border-color: rgb(27, 27, 32); }
+      /* focused: a soft grey edge (was near black), still about 3:1 against white */
+      .saicf-teaser-input:focus { border-color: rgb(145, 145, 152); }
       .saicf-teaser-input::placeholder { color: rgb(110, 110, 110); opacity: 1; }
       .saicf-teaser-ph {
         position: absolute;
@@ -5955,7 +5962,7 @@ function toggleMenu(open) {
         margin: 0;
         padding: 0;
         border: 0;
-        border-radius: 50%;
+        border-radius: calc(var(--saicf-teaser-r, 50) * .4px);
         display: flex;
         align-items: center;
         justify-content: center;
@@ -5982,7 +5989,7 @@ function toggleMenu(open) {
         margin: 0;
         padding: 10px 16px;
         border: 0;
-        border-radius: 12px;
+        border-radius: min(12px, calc(var(--saicf-teaser-r, 50) * .6px));
         background: #fff;
         box-shadow: rgba(0, 0, 0, .14) 0 .48px 2.22px -1.17px, rgba(0, 0, 0, .12) 0 1.83px 8.42px -2.33px, rgba(0, 0, 0, .06) 0 8px 36.8px -3.5px;
         color: #111;
@@ -6008,13 +6015,13 @@ function toggleMenu(open) {
         width: 228px;
         max-width: 100%;
         pointer-events: none;
-        transition: width .28s cubic-bezier(.22, 1, .36, 1);
+        transition: width .4s cubic-bezier(.22, 1, .36, 1);
       }
       .saicf-teaser.align-left .saicf-teaser-zone { left: auto; right: 0; }
       .saicf-teaser.expanded .saicf-teaser-zone { width: 100%; }
-      .saicf-teaser:hover .saicf-teaser-zone { pointer-events: auto; }
+      .saicf-teaser.open:hover .saicf-teaser-zone { pointer-events: auto; }
       .saicf-teaser-cards, .saicf-teaser-field { position: relative; z-index: 1; }
-      /* 8 px above the top of the box: the field when closed, the top card when the questions are open */
+      /* 8 px above the top card, only while the questions are open: it closes them and shrinks the field */
       .saicf-teaser-hide {
         position: absolute;
         bottom: calc(100% + 8px);
@@ -6025,7 +6032,7 @@ function toggleMenu(open) {
         margin: 0;
         padding: 0;
         border: 0;
-        border-radius: 12px;
+        border-radius: calc(var(--saicf-teaser-r, 50) * .24px);
         display: flex;
         align-items: center;
         justify-content: center;
@@ -6042,13 +6049,13 @@ function toggleMenu(open) {
       .saicf-teaser.align-left .saicf-teaser-hide { left: auto; right: 5px; }
       .saicf-teaser-hide svg { width: 10px; height: 10px; display: block; }
       .saicf-teaser-hide:hover { background: rgb(227, 227, 227); color: #111; }
-      .saicf-teaser:hover .saicf-teaser-hide, .saicf-teaser-hide:focus-visible {
+      .saicf-teaser.open .saicf-teaser-hide {
         opacity: 1;
         visibility: visible;
         transition: opacity 80ms linear 0s, visibility 0s linear 0s, background-color .15s ease;
       }
       .saicf-chat-widget-icon {
-        transition: opacity .2s ease-out, transform .28s cubic-bezier(.22, 1, .36, 1);
+        transition: opacity .25s ease-out, transform .4s cubic-bezier(.22, 1, .36, 1);
       }
       .saicf-chat-widget-icon.saicf-launcher-tucked {
         opacity: 0;
@@ -6060,11 +6067,13 @@ function toggleMenu(open) {
         /* 16 px: iOS zooms the page into any focused field with smaller text */
         .saicf-teaser-input, .saicf-teaser-ph { font-size: 16px; }
       }
-      @media (max-width: 319px) { .saicf-teaser { display: none !important; } }
-      @media (hover: none) {
-        /* touch screens have no hover: the X stays visible, as on text.com */
-        .saicf-teaser-hide { opacity: 1; visibility: visible; transition: background-color .15s ease; }
+      @media (max-width: 600px) {
+        /* phones: the field fills the row, from the same margin on the left as the launcher has on the right */
+        .saicf-teaser { left: 20px; right: 20px; width: auto; max-width: none; }
+        .saicf-teaser.align-left { left: 25px; right: 25px; }
+        .saicf-teaser-field, .saicf-teaser-zone { width: calc(100% - var(--widget-size) - 8px); }
       }
+      @media (max-width: 319px) { .saicf-teaser { display: none !important; } }
       @media (prefers-reduced-motion: reduce) {
         .saicf-teaser, .saicf-teaser-card, .saicf-teaser.open .saicf-teaser-hide { animation: none; }
         .saicf-teaser-field, .saicf-teaser-zone, .saicf-chat-widget-icon { transition: none; }
@@ -6201,13 +6210,12 @@ function toggleMenu(open) {
       startTyping();
     }
     function sync() {
-      const show = !teaserDismissed && !chatWindow.classList.contains('show');
+      const show = !chatWindow.classList.contains('show');
       teaser.classList.toggle('hidden', !show);
       if (!show) { collapse(); stopTyping(); return; }
       if (shadowRoot.activeElement && teaser.contains(shadowRoot.activeElement)) return;
       rest();
     }
-    let teaserDismissed = false;
 
     input.addEventListener('focus', expand);
     input.addEventListener('click', expand);
@@ -6241,10 +6249,9 @@ function toggleMenu(open) {
     hideBtn.addEventListener('click', (e) => {
       e.preventDefault();
       e.stopPropagation();
-      teaserDismissed = true;
-      try { localStorage.setItem(TEASER_KEY, '1'); } catch { /* storage blocked: hidden for this page */ }
+      // closes the questions and shrinks the field; a click into the field brings them back
       input.blur();
-      sync();
+      rest();
     });
 
     async function submit(text) {
@@ -6342,7 +6349,6 @@ function toggleMenu(open) {
   function teaserReplacesPopUps() {
     if (widgetConfig.teaser_input !== true) return false;
     if (window.matchMedia('(max-width: 319px)').matches) return false;
-    try { if (localStorage.getItem(`ultimo_teaser_dismissed-${botId}`) === '1') return false; } catch { /* storage blocked */ }
     return true;
   }
 

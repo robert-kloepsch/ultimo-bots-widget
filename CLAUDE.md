@@ -139,7 +139,7 @@ mirrored in the frontend. Dev harness: `src/games/harness.html` (header explains
 | `ultimo_live_chime-{botId}` | localStorage | one chime for all tabs |
 | `saicf-popup-seen-{botId}` | sessionStorage | proactive pop-up shown once per session |
 | `saicf-prechat-completed-{botId}` | localStorage | pre-chat form completed |
-| `ultimo_teaser_dismissed-{botId}` | localStorage | message field next to the closed launcher hidden with its X (`teaser_input`) |
+| `ultimo_teaser_dismissed-{botId}` | localStorage | no longer used: the X of the message field (`teaser_input`) hid it for good from 2026-12-07 to 2026-12-08; the widget now removes the key on load |
 
 \* Shared by every tab of the site (`src/index.js:3982`); a conversation ends 30 minutes after the last
 activity unless the team replied since, then it continues on the next visit for up to 30 days. With
