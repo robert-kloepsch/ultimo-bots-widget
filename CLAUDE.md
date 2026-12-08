@@ -58,6 +58,11 @@ npm run build     # = webpack → dist/core/widget.<hash>.js (the widget), dist/
   the page's LCP. Core files are immutable and **never deleted by a build** (`clean.keep`): a cached loader must
   find its core. A rollback restores a full `bundle.js` but keeps `dist/core/`. The portal Design preview
   (`widgetSandbox.js`) follows the loader to the core. Measurements: `../outputs/widget-seo-speed-2026-12-08/`.
+- **Closed launcher on touch devices (from 2026-12-08):** where `(hover: hover)` is false, the default bubble icon and the
+  unread badge are drawn once into bitmaps at the screen's resolution (`drawBubbleBitmap`, `layoutUnreadBadge`), at the
+  exact spot of the hidden SVG: iPhone Safari redraws inline SVG in the fixed launcher while its toolbar slides and the
+  icon and badge trembled. Devices with a mouse keep the SVG and the hover animation. Test page with variants:
+  `https://srv1765521.hstgr.cloud/widget/zitter-test.html` (source in `../outputs/widget-seo-speed-2026-12-08/tools/`).
 - **On-demand chunks:** the waiting-room games (`src/games/`) are a separate file `dist/core/games.<contenthash>.js`, fetched with `import()` only when a visitor waits for a live agent. [`src/public-path.js`](src/public-path.js) (imported first) points webpack at the folder the core was loaded from (fallback: the GitHub Pages dist), `uniqueName` / `chunkLoadingGlobal` keep our chunks apart from a host page's own webpack. A failed fetch offers no game; the next wait tries again. Not split (yet): the product gallery (inside the main closure) and marked/DOMPurify (sanitizing is synchronous). A site CSP that allows exactly `.../dist/bundle.js` must also allow `.../dist/core/`.
 
 - **Test on the dev box** (the only test environment): from this repo, `bash ../_deploy/sync-to-dev.sh ultimo-bots-widget`
