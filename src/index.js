@@ -6003,6 +6003,7 @@ function toggleMenu(open) {
       }
       .saicf-teaser.greet:not(.open) .saicf-teaser-greet { display: flex; }
       .saicf-teaser-greet .saicf-teaser-card { white-space: pre-line; overflow-wrap: anywhere; animation-delay: 0s; }
+      .saicf-teaser-greet .saicf-teaser-card:not(.show) { display: none; }
       .saicf-teaser-card {
         display: block;
         width: 100%;
@@ -6244,27 +6245,34 @@ function toggleMenu(open) {
     const greetTexts = welcomeMessages.map((m) => String(m ?? '').trim()).filter(Boolean);
     let greetTimers = [];
     let greetPending = false;
+    // The cards are built up front and only revealed (class show), so the portal's live preview can show the end
+    // state (teaser classes greet + greet-x, every card .show) without running the timers.
+    const greetCards = (greetTexts.length ? [
+      ...greetTexts.map((text) => ({ text, welcome: true })),
+      ...(TEASER_GREET_WITH_QUESTIONS ? questions.map((text) => ({ text, welcome: false })) : []),
+    ] : []).map((item) => {
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = 'saicf-teaser-card';
+      card.textContent = item.text;
+      card.addEventListener('click', () => {
+        endGreet(true);
+        if (item.welcome) openChatWindow(); else submit(item.text);
+      });
+      greet.appendChild(card);
+      return card;
+    });
     function showGreet() {
-      if (widgetOpenedOnce || popUpSeen) return;
-      const items = greetTexts.map((text) => ({ text, welcome: true }));
-      if (TEASER_GREET_WITH_QUESTIONS) questions.forEach((text) => items.push({ text, welcome: false }));
-      if (!greetTexts.length) return;
+      if (widgetOpenedOnce || popUpSeen || !greetCards.length) return;
       // not yet on screen (phones wait for a scroll) or already open: show once the field is there and small
       if (teaser.classList.contains('hidden') || teaser.classList.contains('waiting') || isOpen()) { greetPending = true; return; }
       greetPending = false;
       teaser.classList.add('greet');
-      items.forEach((item, i) => {
+      greetCards.forEach((card, i) => {
         // one after another every 1.2 s, like the pop-up above the launcher
         greetTimers.push(setTimeout(() => {
           if (!teaser.classList.contains('greet')) return;
-          const card = document.createElement('button');
-          card.type = 'button';
-          card.className = 'saicf-teaser-card';
-          card.textContent = item.text;
-          card.addEventListener('click', () => {
-            if (item.welcome) { endGreet(true); openChatWindow(); } else { endGreet(true); submit(item.text); }
-          });
-          greet.appendChild(card);
+          card.classList.add('show');
           if (i === 0) teaser.classList.add('greet-x');
         }, i * 1200));
       });
@@ -6274,7 +6282,7 @@ function toggleMenu(open) {
       greetTimers.forEach(clearTimeout);
       greetTimers = [];
       teaser.classList.remove('greet', 'greet-x');
-      greet.replaceChildren();
+      greetCards.forEach((card) => card.classList.remove('show'));
       if (seen) { widgetOpenedOnce = true; markPopUpSeen(); }
     }
     teaserGreet = showGreet;
