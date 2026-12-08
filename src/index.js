@@ -6513,12 +6513,21 @@ function toggleMenu(open) {
   // When the chat window is minimized/closed and a live agent sends a message,
   // we surface it both as an attention pop-up (reusing the pop-up container
   // styling) and as a red unread-count badge on the minimized icon.
+  // Unread replies, team and AI together (one counter, so nothing is counted twice): answers that arrive while the chat
+  // is closed. Kept per tab for the session (sessionStorage saicf-unread-{botId}), so a page change or reload keeps the
+  // badge until the chat is opened; the conversation itself is kept by the widget anyway.
+  const UNREAD_KEY = `saicf-unread-${botId}`;
   let unreadAgentCount = 0;
+  try { unreadAgentCount = Math.max(0, parseInt(sessionStorage.getItem(UNREAD_KEY), 10) || 0); } catch (_e) { /* storage blocked */ }
   // Message field on + attention setting on: the welcome messages wait as unread ones (the badge counts them, normally
   // 1); opening the chat shows them as its first messages and clears the count (clearUnreadAgentMessages).
   let welcomeUnread = 0;
 
   function updateUnreadBadge() {
+    try {
+      if (unreadAgentCount > 0) sessionStorage.setItem(UNREAD_KEY, String(unreadAgentCount));
+      else sessionStorage.removeItem(UNREAD_KEY);
+    } catch (_e) { /* storage blocked */ }
     const total = unreadAgentCount + welcomeUnread;
     if (total > 0) {
       unreadText = total > 9 ? '9+' : String(total);
@@ -6596,6 +6605,8 @@ function toggleMenu(open) {
   if (popUpMessages) {
     setTimeout(showPopUpSequentially, popUpDelaySeconds * 1000);
   }
+  // replies that arrived on an earlier page of this visit and were not read yet
+  if (unreadAgentCount > 0) setTimeout(() => { if (!chatWindow.classList.contains('show')) updateUnreadBadge(); else clearUnreadAgentMessages(); }, 400);
 
   function forceReflow(element) {
     void element.offsetHeight;
@@ -6802,6 +6813,12 @@ function toggleMenu(open) {
         } else {
           // No bot content — remove streaming placeholder without creating an empty bubble
           resetStreamingBotMessage();
+        }
+        // An AI answer that arrives while the chat is closed counts as unread: the launcher badge goes up by one
+        // (no preview card; cards are for messages from the team).
+        if ((currentBotMessage || currentBotProducts) && !chatWindow.classList.contains('show')) {
+          unreadAgentCount += 1;
+          updateUnreadBadge();
         }
         finish();
         resolve();
