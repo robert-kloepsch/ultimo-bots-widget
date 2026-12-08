@@ -5987,9 +5987,9 @@ function toggleMenu(open) {
         display: block;
         width: 100%;
         margin: 0;
-        padding: 10px 16px;
+        padding: 10px 18px;
         border: 1px solid rgba(0, 0, 0, .06);
-        border-radius: min(12px, calc(var(--saicf-teaser-r, 50) * .6px));
+        border-radius: min(22px, calc(var(--saicf-teaser-r, 50) * .6px));
         background: #fff;
         box-shadow: rgba(0, 0, 0, .16) 0 1px 3px -1px, rgba(0, 0, 0, .14) 0 4px 12px -3px, rgba(0, 0, 0, .08) 0 12px 32px -6px;
         color: #111;
