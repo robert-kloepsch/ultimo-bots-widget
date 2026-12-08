@@ -609,6 +609,37 @@ async function initializeChatWidget() {
       .saicf-bubble-hop { animation: none !important; }
       .saicf-bubble-core, .saicf-bubble-dot { transition: opacity .2s ease !important; transform: none !important; }
     }
+    .saicf-close-chev { width: 60%; height: 60%; display: block; overflow: visible; }
+    .saicf-close-chev polyline { stroke-dasharray: 20; stroke-dashoffset: 0; }
+    @media (hover: hover) {
+      .saicf-chat-widget-icon.saicf-icon-open:hover .saicf-close-hover-dip .saicf-close-chev {
+        animation: saicf-chev-dip .85s cubic-bezier(.45, 0, .3, 1) .08s 2 both;
+      }
+      .saicf-chat-widget-icon.saicf-icon-open:hover .saicf-close-hover-draw polyline {
+        animation: saicf-chev-draw .85s cubic-bezier(.65, 0, .35, 1) .08s 2 both;
+      }
+    }
+    @keyframes saicf-chev-dip {
+      0%, 100% { transform: translateY(0); }
+      32% { transform: translateY(9%); }
+      58% { transform: translateY(-2.5%); }
+      78% { transform: translateY(1%); }
+    }
+    @keyframes saicf-chev-draw {
+      /* the line runs out to the right and draws in again from the left; hidden for the instant it is empty, else the
+         round cap leaves a dot */
+      0% { stroke-dashoffset: 0; stroke-opacity: 1; }
+      40% { stroke-dashoffset: -19; stroke-opacity: 1; }
+      42% { stroke-dashoffset: -20; stroke-opacity: 0; }
+      42.01% { stroke-dashoffset: 20; stroke-opacity: 0; }
+      45% { stroke-dashoffset: 19; stroke-opacity: 1; }
+      100% { stroke-dashoffset: 0; stroke-opacity: 1; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .saicf-close-chev, .saicf-close-chev polyline { animation: none !important; }
+      .saicf-close-chev { transition: opacity .2s ease; }
+      .saicf-chat-widget-icon.saicf-icon-open:hover .saicf-close-chev { opacity: .72; }
+    }
     .saicf-chat-widget-icon.saicf-icon-open .saicf-icon-face {
       opacity: 0;
       transform: rotate(90deg);
@@ -946,6 +977,21 @@ async function initializeChatWidget() {
     .saicf-powered-by-text.saicf-powered-by-text--custom {
       cursor: default;
       text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      line-height: 14px;
+    }
+    /* linked (custom_branding_url): the whole line opens the customer's site */
+    a.saicf-powered-by-text--custom { cursor: pointer; color: rgb(146, 146, 146); }
+    a.saicf-powered-by-text--custom:hover .saicf-powered-by-label { text-decoration: underline; }
+    a.saicf-powered-by-text--custom:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; border-radius: 2px; }
+    .saicf-powered-by-logo {
+      display: block;
+      height: 14px;
+      width: auto;
+      max-width: 112px;
+      object-fit: contain;
     }
     .saicf-input-send-container {
       display: flex;
@@ -2738,6 +2784,13 @@ async function initializeChatWidget() {
   const customBrandingTextHtml = customBrandingText
     .replace(/&/g, '&amp;').replace(/</g, '&lt;')
     .replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  // Its logo (portal upload, 08.12.2026): an https image URL; the portal preview also passes a PNG data URL.
+  const customBrandingLogoRaw = String(widgetConfig.custom_branding_logo_path || '').trim();
+  const customBrandingLogo = (/^https:\/\/[^\s"'<>]+$/.test(customBrandingLogoRaw)
+    || /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(customBrandingLogoRaw)) ? customBrandingLogoRaw : '';
+  // ... and the address that whole line opens in a new tab (http/https only); empty = the line is no link.
+  const customBrandingUrlRaw = String(widgetConfig.custom_branding_url || '').trim();
+  const customBrandingUrl = /^https?:\/\/[^\s"'<>]+$/i.test(customBrandingUrlRaw) ? customBrandingUrlRaw : '';
 
   const themeColor          = widgetConfig.theme_color             || '#0082ba';
   const hoverColor          = widgetConfig.button_hover_color      || '#0595d3';
@@ -2848,11 +2901,17 @@ async function initializeChatWidget() {
   // Close-state face (desktop only): while the chat window is open the
   // launcher stays visible below it, rotates to this chevron and acts
   // as the close button (see .saicf-icon-open).
+  // Drawn as one stroke (same size and weight as the former filled glyph) so it can move on hover, as lively as the
+  // three hopping dots on the closed launcher (.saicf-close-chev):
+  //   'dip'  = the chevron dips down twice with a soft spring and settles (pointing where the chat goes)
+  //   'draw' = its line draws itself again from left to right, twice
+  const CLOSE_HOVER_STYLE = 'draw';
   const iconCloseFace = document.createElement('div');
-  iconCloseFace.className = 'saicf-icon-close';
+  iconCloseFace.className = `saicf-icon-close saicf-close-hover-${CLOSE_HOVER_STYLE}`;
   iconCloseFace.innerHTML = `
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="${headerFontColor}" style="width: 42%; height: 42%;">
-      <path d="M233.4 406.6c12.5 12.5 32.8 12.5 45.3 0l192-192c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0L256 338.7 86.6 169.4c-12.5-12.5-32.8-12.5-45.3 0s-12.5 32.8 0 45.3l192 192z"/>
+    <svg class="saicf-close-chev" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="${headerFontColor}"
+      stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <polyline points="5 9.5 12 16.5 19 9.5" pathLength="20"/>
     </svg>
   `;
   chatWidgetIcon.appendChild(iconCloseFace);
@@ -3067,10 +3126,13 @@ async function initializeChatWidget() {
   const POWERED_BY_HOME = 'https://www.ultimo-bots.com';
   const poweredByTrack = `https://portal.ultimo-bots.com/api/acquisition/powered-by?bot=${encodeURIComponent(botId)}&from=widget`;
   const poweredByHTML = removePoweredBy
-    ? (customBrandingText
+    ? ((customBrandingText || customBrandingLogo)
       ? `
         <div class="saicf-powered-by">
-          <span class="saicf-powered-by-text saicf-powered-by-text--custom">${customBrandingTextHtml}</span>
+          <${customBrandingUrl ? `a href="${customBrandingUrl.replace(/&/g, '&amp;')}" target="_blank" rel="noopener"` : 'span'}
+            class="saicf-powered-by-text saicf-powered-by-text--custom">${customBrandingLogo
+            ? `<img class="saicf-powered-by-logo" src="${customBrandingLogo.replace(/&/g, '&amp;')}" alt="${customBrandingText ? '' : 'Logo'}" decoding="async">`
+            : ''}${customBrandingText ? `<span class="saicf-powered-by-label">${customBrandingTextHtml}</span>` : ''}</${customBrandingUrl ? 'a' : 'span'}>
         </div>
       `
       : '')
@@ -3350,6 +3412,8 @@ async function initializeChatWidget() {
   shadowRoot.appendChild(dynamicStyleEl);
 
   const closeChatBtn   = chatWindow.querySelector('.saicf-close-btn');
+  // A branding logo that cannot load leaves no broken-image box, only the text.
+  chatWindow.querySelectorAll('.saicf-powered-by-logo').forEach((img) => img.addEventListener('error', () => img.remove(), { once: true }));
   const chatBody       = chatWindow.querySelector('.saicf-chat-body');
   const chatFooter     = chatWindow.querySelector('.saicf-chat-footer');
 
