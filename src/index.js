@@ -1689,28 +1689,37 @@ async function initializeChatWidget() {
     }
 
     /* ───────── Unread-agent badge on the minimized chat icon ───────── */
+    /* Like text.com (Robert 2026-12-08): a red circle with a white bold number on the launcher's top-right edge, its
+       centre on the launcher's outline at 45 degrees (on the corner for square launchers), about 38 % of the launcher,
+       ringed in the page colour so it looks cut out. Size, place, ring and the number's exact centring come from
+       layoutUnreadBadge(). */
     .saicf-unread-badge{
+      --saicf-badge-d:22px;
       position:absolute;
-      top:-2px;
-      right:-2px;
-      min-width:22px;
-      height:22px;
-      padding:0 6px;
-      border-radius:11px;
-      background:#e53935;
+      top:-3px;
+      right:-3px;
+      min-width:var(--saicf-badge-d);
+      height:var(--saicf-badge-d);
+      padding:0 calc(var(--saicf-badge-d) * .2);
+      border-radius:calc(var(--saicf-badge-d) / 2);
+      background:#e8273f;
       color:#fff;
-      font-size:12px;
+      font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+      font-size:calc(var(--saicf-badge-d) * .56);
       font-weight:700;
       display:flex;
       align-items:center;
       justify-content:center;
-      box-shadow:0 2px 4px rgba(0,0,0,.25);
+      box-shadow:0 0 0 2.5px var(--saicf-badge-ring, #fff);
       pointer-events:none;
       line-height:1;
-      border:2px solid #fff;
       box-sizing:border-box;
       z-index:1;
     }
+    .saicf-unread-num{display:block;line-height:1;font-variant-numeric:tabular-nums;}
+    .saicf-unread-ink{position:absolute;left:0;top:0;width:100%;height:100%;display:none;}
+    .saicf-unread-badge.drawn .saicf-unread-num{color:transparent;}
+    .saicf-unread-badge.drawn .saicf-unread-ink{display:block;}
     .saicf-unread-badge.hidden{display:none;}
     .saicf-unread-badge.pop{animation:saicf-badge-pop .32s cubic-bezier(.34, 1.56, .64, 1) both;}
     @keyframes saicf-badge-pop{from{transform:scale(.3);opacity:0;}to{transform:none;opacity:1;}}
@@ -2861,8 +2870,63 @@ async function initializeChatWidget() {
   // the icon's innerHTML is set so it isn't overwritten.
   const unreadBadge = document.createElement('div');
   unreadBadge.className = 'saicf-unread-badge hidden';
-  unreadBadge.textContent = '0';
+  const unreadNum = document.createElement('span');
+  unreadNum.className = 'saicf-unread-num';
+  unreadNum.textContent = '0';
+  unreadBadge.appendChild(unreadNum);
+  // the number is painted on a canvas from the glyph's own ink box, so it sits exactly in the middle in any font
+  // (CSS centres the font box, which leaves digits up to a pixel off); the text stays underneath for size and readers
+  const unreadInk = document.createElement('canvas');
+  unreadInk.className = 'saicf-unread-ink';
+  unreadInk.setAttribute('aria-hidden', 'true');
+  unreadBadge.appendChild(unreadInk);
   chatWidgetIcon.appendChild(unreadBadge);
+
+  // Sizes and places the badge for the launcher as it is drawn now (phones may show it at another size), rings it in
+  // the page's background colour and moves the number so its ink, not its font box, sits in the middle.
+  function layoutUnreadBadge() {
+    const size = chatWidgetIcon.offsetWidth || Number(widgetSize) || 60;
+    const radius = Math.min(50, Math.max(0, Number.isFinite(Number(widgetBorderRadius)) ? Number(widgetBorderRadius) : 50));
+    const d = Math.round(Math.min(26, Math.max(18, size * 0.38)));
+    const along = size * (radius / 100) * (1 - Math.SQRT1_2); // the outline at 45 degrees, measured from the top/right edge
+    const edge = Math.round(along - d / 2);
+    unreadBadge.style.setProperty('--saicf-badge-d', d + 'px');
+    unreadBadge.style.top = edge + 'px';
+    unreadBadge.style.right = edge + 'px';
+    let ring = '#fff';
+    for (const el of [document.body, document.documentElement]) {
+      const bg = el ? getComputedStyle(el).backgroundColor : '';
+      if (bg && bg !== 'transparent' && !/^rgba\(.*,\s*0\)$/.test(bg)) { ring = bg; break; }
+    }
+    unreadBadge.style.setProperty('--saicf-badge-ring', ring);
+    try {
+      const text = unreadNum.textContent;
+      const w = unreadBadge.offsetWidth, h = unreadBadge.offsetHeight;
+      const cs = getComputedStyle(unreadNum);
+      const fontSize = parseFloat(cs.fontSize) || 13;
+      const dpr = Math.max(1, Math.min(4, window.devicePixelRatio || 1));
+      const ctx = unreadInk.getContext('2d');
+      // the ink box measured at 200 px and scaled down: small sizes come back rounded to whole pixels
+      ctx.font = cs.fontWeight + ' 200px ' + cs.fontFamily;
+      const m = ctx.measureText(text);
+      if (!w || !h || m.actualBoundingBoxAscent == null) throw new Error('no metrics');
+      const k = fontSize / 200;
+      unreadInk.width = Math.round(w * dpr);
+      unreadInk.height = Math.round(h * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, w, h);
+      ctx.font = cs.fontWeight + ' ' + fontSize + 'px ' + cs.fontFamily;
+      ctx.fillStyle = '#fff';
+      ctx.textBaseline = 'alphabetic';
+      ctx.textAlign = 'left';
+      const x = w / 2 - (m.actualBoundingBoxRight - m.actualBoundingBoxLeft) * k / 2;
+      const y = h / 2 + (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) * k / 2;
+      ctx.fillText(text, x, y);
+      unreadBadge.classList.add('drawn');
+    } catch (_e) {
+      unreadBadge.classList.remove('drawn'); // the plain text, centred by its font box
+    }
+  }
 
   const chatOverlay = document.createElement('div');
   chatOverlay.className = 'saicf-chat-overlay hidden';
@@ -6409,9 +6473,12 @@ function toggleMenu(open) {
   function updateUnreadBadge() {
     const total = unreadAgentCount + welcomeUnread;
     if (total > 0) {
-      unreadBadge.textContent = total > 99 ? '99+' : String(total);
-      if (unreadBadge.classList.contains('hidden')) {
-        unreadBadge.classList.remove('hidden', 'pop');
+      unreadNum.textContent = total > 9 ? '9+' : String(total);
+      const wasHidden = unreadBadge.classList.contains('hidden');
+      if (wasHidden) unreadBadge.classList.remove('hidden');
+      layoutUnreadBadge();
+      if (wasHidden) {
+        unreadBadge.classList.remove('pop');
         forceReflow(unreadBadge);
         unreadBadge.classList.add('pop');
       }
