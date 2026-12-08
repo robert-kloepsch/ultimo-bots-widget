@@ -6347,11 +6347,16 @@ function toggleMenu(open) {
     // ── the questions typed into the placeholder ──
     // Like text.com: ~35 ms per character with an uneven rhythm, the full question stays ~2 s with a blinking
     // caret, then it is taken back one character per frame and the next question starts.
+    // Between two steps the loop sleeps in a timer (no frame callback while a question stands for 2 s), so an idle
+    // page costs next to nothing; each step itself is drawn in the next frame.
     let frame = 0;
+    let sleep = 0;
     let index = 0;
     function stopTyping() {
       if (frame) cancelAnimationFrame(frame);
+      clearTimeout(sleep);
       frame = 0;
+      sleep = 0;
       ph.classList.remove('caret', 'busy');
     }
     function startTyping() {
@@ -6371,8 +6376,14 @@ function toggleMenu(open) {
       ph.classList.add('caret');
       const step = () => 20 + Math.random() * 30;
       const tick = (now) => {
+        frame = -1; // running (stopTyping clears the timer)
+        if (now < nextAt - 4) {
+          const wait = nextAt - now;
+          if (wait > 24) sleep = setTimeout(() => { frame = requestAnimationFrame(tick); }, wait - 12);
+          else frame = requestAnimationFrame(tick);
+          return;
+        }
         frame = requestAnimationFrame(tick);
-        if (now < nextAt) return;
         if (phase === 'wait') {
           phase = 'type';
           ph.classList.add('busy');
