@@ -1689,40 +1689,23 @@ async function initializeChatWidget() {
     }
 
     /* ───────── Unread-agent badge on the minimized chat icon ───────── */
-    /* Like text.com (Robert 2026-12-08): a red circle with a white bold number on the launcher's top-right edge, its
-       centre on the launcher's outline at 45 degrees (on the corner for square launchers), about 38 % of the launcher,
-       ringed in the page colour so it looks cut out. Size, place, ring and the number's exact centring come from
-       layoutUnreadBadge(). */
+    /* Like text.com (Robert 2026-12-08): a red circle with a white bold number at the launcher's top-right (top-left
+       for a launcher on the left), about 38 % of the launcher, ringed in the page colour so it looks cut out, and far
+       enough out that it keeps a clear gap to the icon. One vector SVG (ring, circle, number), so it stays sharp at any
+       zoom; layoutUnreadBadge() draws and places it. */
     .saicf-unread-badge{
-      --saicf-badge-d:22px;
       position:absolute;
-      top:-3px;
-      right:-3px;
-      min-width:var(--saicf-badge-d);
-      height:var(--saicf-badge-d);
-      padding:0 calc(var(--saicf-badge-d) * .2);
-      border-radius:calc(var(--saicf-badge-d) / 2);
-      background:#e8273f;
-      color:#fff;
-      font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
-      font-size:calc(var(--saicf-badge-d) * .56);
-      font-weight:700;
-      display:flex;
-      align-items:center;
-      justify-content:center;
-      box-shadow:0 0 0 2.5px var(--saicf-badge-ring, #fff);
+      top:0;
+      right:0;
       pointer-events:none;
-      line-height:1;
-      box-sizing:border-box;
+      line-height:0;
       z-index:1;
+      transform-origin:50% 50%;
     }
-    .saicf-unread-num{display:block;line-height:1;font-variant-numeric:tabular-nums;}
-    .saicf-unread-ink{position:absolute;left:0;top:0;width:100%;height:100%;display:none;}
-    .saicf-unread-badge.drawn .saicf-unread-num{color:transparent;}
-    .saicf-unread-badge.drawn .saicf-unread-ink{display:block;}
+    .saicf-unread-badge svg{display:block;overflow:visible;}
     .saicf-unread-badge.hidden{display:none;}
-    .saicf-unread-badge.pop{animation:saicf-badge-pop .32s cubic-bezier(.34, 1.56, .64, 1) both;}
-    @keyframes saicf-badge-pop{from{transform:scale(.3);opacity:0;}to{transform:none;opacity:1;}}
+    .saicf-unread-badge.pop{animation:saicf-badge-pop .32s cubic-bezier(.34, 1.56, .64, 1);}
+    @keyframes saicf-badge-pop{from{transform:scale(.3);opacity:0;}to{transform:scale(1);opacity:1;}}
     @media (prefers-reduced-motion: reduce){.saicf-unread-badge.pop{animation:none;}}
 
     /* ───────── predefined-question chips ───────── */
@@ -2870,63 +2853,128 @@ async function initializeChatWidget() {
   // the icon's innerHTML is set so it isn't overwritten.
   const unreadBadge = document.createElement('div');
   unreadBadge.className = 'saicf-unread-badge hidden';
-  const unreadNum = document.createElement('span');
-  unreadNum.className = 'saicf-unread-num';
-  unreadNum.textContent = '0';
-  unreadBadge.appendChild(unreadNum);
-  // the number is painted on a canvas from the glyph's own ink box, so it sits exactly in the middle in any font
-  // (CSS centres the font box, which leaves digits up to a pixel off); the text stays underneath for size and readers
-  const unreadInk = document.createElement('canvas');
-  unreadInk.className = 'saicf-unread-ink';
-  unreadInk.setAttribute('aria-hidden', 'true');
-  unreadBadge.appendChild(unreadInk);
+  let unreadText = '';
+  unreadBadge.setAttribute('role', 'status');
+  unreadBadge.addEventListener('animationend', () => unreadBadge.classList.remove('pop')); // nothing left scaled after the pop
   chatWidgetIcon.appendChild(unreadBadge);
 
-  // Sizes and places the badge for the launcher as it is drawn now (phones may show it at another size), rings it in
-  // the page's background colour and moves the number so its ink, not its font box, sits in the middle.
+  const BADGE_RED = '#e8273f';
+  const BADGE_RING = 2.5;  // px of page colour around the red circle
+  const BADGE_GAP = 3;     // px at least between the ring and the icon's box
+  const BADGE_FONT = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
+  let badgeMeasureCtx = null;
+
+  // The ink box of the number (left, right, ascent, descent) at font size fs, measured at 200 px and scaled down,
+  // because small sizes come back rounded to whole pixels. Null where the browser has no text metrics.
+  function badgeInk(text, fs) {
+    try {
+      badgeMeasureCtx = badgeMeasureCtx || document.createElement('canvas').getContext('2d');
+      badgeMeasureCtx.font = '700 200px ' + BADGE_FONT;
+      const m = badgeMeasureCtx.measureText(text);
+      if (m.actualBoundingBoxAscent == null) return null;
+      const k = fs / 200;
+      return { l: m.actualBoundingBoxLeft * k, r: m.actualBoundingBoxRight * k,
+        a: m.actualBoundingBoxAscent * k, d: m.actualBoundingBoxDescent * k };
+    } catch (_e) { return null; }
+  }
+
+  // The page colour behind the launcher, for the ring (white when the page sets none).
+  function badgeRingColour() {
+    for (const el of [document.body, document.documentElement]) {
+      const bg = el ? getComputedStyle(el).backgroundColor : '';
+      if (bg && bg !== 'transparent' && !bg.replace(/ /g, '').endsWith(',0)')) return bg;
+    }
+    return '#fff';
+  }
+
+  // How far the badge's centre sits from the launcher's top edge and its outer side edge. Normally on the launcher's
+  // outline at 45 degrees; moved further out along that line until the ring keeps BADGE_GAP to the icon's box (our
+  // bubble, or the owner's image), but never past the launcher's corner.
+  function badgeCentreOffset(size, radius, outer) {
+    const along = size * (radius / 100) * (1 - Math.SQRT1_2);
+    const face = chatWidgetIcon.querySelector('.saicf-bubble') || chatWidgetIcon.querySelector('.saicf-icon-face img');
+    const L = chatWidgetIcon.getBoundingClientRect();
+    if (!face || !L.width) return along;
+    let box = face.getBoundingClientRect();
+    if (face.classList && face.classList.contains('saicf-bubble')) {
+      // the bubble's drawn box inside its 24-unit viewBox: x 2.2 to 21.8, y 3.2 to 21.1
+      const u = box.width / 24;
+      box = { left: box.left + 2.2 * u, right: box.left + 21.8 * u, top: box.top + 3.2 * u };
+    }
+    const k = L.width / size; // the launcher may be drawn scaled (hover)
+    const isLeft = chatWidgetIcon.classList.contains('align-left');
+    const px = (isLeft ? box.left - L.left : L.right - box.right) / k; // icon box from the outer side edge
+    const py = (box.top - L.top) / k;                                   // and from the top edge
+    // an image that fills the launcher leaves no room: the badge stays on the outline and covers its corner, as on
+    // text.com (further out it would float apart from the launcher)
+    if (!(px > 0 && py > 0)) return along;
+    const R = outer + BADGE_GAP;
+    // largest c with (px - c)^2 + (py - c)^2 >= R^2 and c below both distances
+    const disc = (px + py) * (px + py) - 2 * (px * px + py * py - R * R);
+    if (disc < 0) return along; // never closer than R, wherever it sits
+    const c = ((px + py) - Math.sqrt(disc)) / 2;
+    return Math.max(0, Math.min(along, c));
+  }
+
+  // Draws the badge for the launcher as it is shown now (phones may show it at another size): one SVG with the ring
+  // in the page colour, the red circle (a pill for 9+) and the number, placed by the ink of its glyphs so it sits
+  // exactly in the middle in any font.
   function layoutUnreadBadge() {
+    const text = unreadText;
     const size = chatWidgetIcon.offsetWidth || Number(widgetSize) || 60;
     const radius = Math.min(50, Math.max(0, Number.isFinite(Number(widgetBorderRadius)) ? Number(widgetBorderRadius) : 50));
     const d = Math.round(Math.min(26, Math.max(18, size * 0.38)));
-    const along = size * (radius / 100) * (1 - Math.SQRT1_2); // the outline at 45 degrees, measured from the top/right edge
-    const edge = Math.round(along - d / 2);
-    unreadBadge.style.setProperty('--saicf-badge-d', d + 'px');
-    unreadBadge.style.top = edge + 'px';
-    unreadBadge.style.right = edge + 'px';
-    let ring = '#fff';
-    for (const el of [document.body, document.documentElement]) {
-      const bg = el ? getComputedStyle(el).backgroundColor : '';
-      if (bg && bg !== 'transparent' && !/^rgba\(.*,\s*0\)$/.test(bg)) { ring = bg; break; }
-    }
-    unreadBadge.style.setProperty('--saicf-badge-ring', ring);
-    try {
-      const text = unreadNum.textContent;
-      const w = unreadBadge.offsetWidth, h = unreadBadge.offsetHeight;
-      const cs = getComputedStyle(unreadNum);
-      const fontSize = parseFloat(cs.fontSize) || 13;
-      const dpr = Math.max(1, Math.min(4, window.devicePixelRatio || 1));
-      const ctx = unreadInk.getContext('2d');
-      // the ink box measured at 200 px and scaled down: small sizes come back rounded to whole pixels
-      ctx.font = cs.fontWeight + ' 200px ' + cs.fontFamily;
-      const m = ctx.measureText(text);
-      if (!w || !h || m.actualBoundingBoxAscent == null) throw new Error('no metrics');
-      const k = fontSize / 200;
-      unreadInk.width = Math.round(w * dpr);
-      unreadInk.height = Math.round(h * dpr);
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.clearRect(0, 0, w, h);
-      ctx.font = cs.fontWeight + ' ' + fontSize + 'px ' + cs.fontFamily;
-      ctx.fillStyle = '#fff';
-      ctx.textBaseline = 'alphabetic';
-      ctx.textAlign = 'left';
-      const x = w / 2 - (m.actualBoundingBoxRight - m.actualBoundingBoxLeft) * k / 2;
-      const y = h / 2 + (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) * k / 2;
-      ctx.fillText(text, x, y);
-      unreadBadge.classList.add('drawn');
-    } catch (_e) {
-      unreadBadge.classList.remove('drawn'); // the plain text, centred by its font box
-    }
+    const fs = d * 0.56;
+    const ink = badgeInk(text, fs);
+    const inkW = ink ? ink.l + ink.r : fs * 0.6 * text.length;
+    const w = Math.max(d, Math.round(inkW + d * 0.5)); // a circle; a pill when the text is wider (9+)
+    const W = w + 2 * BADGE_RING, H = d + 2 * BADGE_RING;
+    const c = badgeCentreOffset(size, radius, d / 2 + BADGE_RING);
+    const isLeft = chatWidgetIcon.classList.contains('align-left');
+    unreadBadge.style.top = (c - H / 2) + 'px';
+    unreadBadge.style.right = isLeft ? 'auto' : (c - H / 2) + 'px';
+    unreadBadge.style.left = isLeft ? (c - H / 2) + 'px' : 'auto';
+    // a pill (9+) keeps its round end where the single digit circle sits and grows inwards
+    const cx = W / 2, cy = H / 2;
+    const tx = ink ? cx - (ink.r - ink.l) / 2 : cx;
+    const ty = ink ? cy + (ink.a - ink.d) / 2 : cy + fs * 0.35;
+    const svgNS = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(svgNS, 'svg');
+    svg.setAttribute('width', String(W));
+    svg.setAttribute('height', String(H));
+    svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+    svg.setAttribute('aria-hidden', 'true');
+    svg.setAttribute('shape-rendering', 'geometricPrecision');
+    const ring = document.createElementNS(svgNS, 'rect');
+    ring.setAttribute('width', String(W));
+    ring.setAttribute('height', String(H));
+    ring.setAttribute('rx', String(H / 2));
+    ring.setAttribute('fill', badgeRingColour());
+    const dot = document.createElementNS(svgNS, 'rect');
+    dot.setAttribute('x', String(BADGE_RING));
+    dot.setAttribute('y', String(BADGE_RING));
+    dot.setAttribute('width', String(w));
+    dot.setAttribute('height', String(d));
+    dot.setAttribute('rx', String(d / 2));
+    dot.setAttribute('fill', BADGE_RED);
+    const num = document.createElementNS(svgNS, 'text');
+    num.setAttribute('x', String(tx));
+    num.setAttribute('y', String(ty));
+    num.setAttribute('fill', '#fff');
+    num.setAttribute('font-family', BADGE_FONT);
+    num.setAttribute('font-weight', '700');
+    num.setAttribute('font-size', String(fs));
+    num.setAttribute('text-rendering', 'geometricPrecision');
+    num.textContent = text;
+    svg.appendChild(ring);
+    svg.appendChild(dot);
+    svg.appendChild(num);
+    unreadBadge.replaceChildren(svg);
+    unreadBadge.setAttribute('aria-label', text);
   }
+  window.addEventListener('resize', () => {
+    if (!unreadBadge.classList.contains('hidden')) layoutUnreadBadge();
+  });
 
   const chatOverlay = document.createElement('div');
   chatOverlay.className = 'saicf-chat-overlay hidden';
@@ -6473,7 +6521,7 @@ function toggleMenu(open) {
   function updateUnreadBadge() {
     const total = unreadAgentCount + welcomeUnread;
     if (total > 0) {
-      unreadNum.textContent = total > 9 ? '9+' : String(total);
+      unreadText = total > 9 ? '9+' : String(total);
       const wasHidden = unreadBadge.classList.contains('hidden');
       if (wasHidden) unreadBadge.classList.remove('hidden');
       layoutUnreadBadge();
