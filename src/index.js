@@ -6542,17 +6542,12 @@ function toggleMenu(open) {
     let frame = 0;
     let sleep = 0;
     let index = 0;
-    // While the page scrolls the typing holds still (no text change, no layout in the fixed widget during the
-    // scroll), and goes on 300 ms after the last scroll event. The listener only notes the time.
-    let scrolledAt = 0;
-    const noteScroll = () => { scrolledAt = performance.now(); };
     function stopTyping() {
       if (frame) cancelAnimationFrame(frame);
       clearTimeout(sleep);
       frame = 0;
       sleep = 0;
       ph.classList.remove('caret', 'busy');
-      window.removeEventListener('scroll', noteScroll);
     }
     function startTyping() {
       if (frame) return;
@@ -6569,11 +6564,9 @@ function toggleMenu(open) {
       let nextAt = performance.now() + 400;
       phText.textContent = '';
       ph.classList.add('caret');
-      window.addEventListener('scroll', noteScroll, { passive: true });
       const step = () => 20 + Math.random() * 30;
       const tick = (now) => {
         frame = -1; // running (stopTyping clears the timer)
-        if (now - scrolledAt < 300) nextAt = Math.max(nextAt, scrolledAt + 300);
         if (now < nextAt - 4) {
           const wait = nextAt - now;
           if (wait > 24) sleep = setTimeout(() => { frame = requestAnimationFrame(tick); }, wait - 12);
