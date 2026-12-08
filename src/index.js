@@ -1,6 +1,6 @@
+import './public-path.js'; // first: where the on-demand parts of the core load from
 import { marked } from 'marked';
 import DOMPurify from 'dompurify';
-import { createGameCenter, gameStyles } from './games/index.js';
 
 // Bundled, version-pinned (package.json) — the Webflow Marketplace requires
 // the shipped artifact to be self-contained: no runtime CDN imports. The
@@ -3420,7 +3420,6 @@ async function initializeChatWidget() {
       outline: none;
       border-color: ${themeColor};
     }
-    ${gameStyles(themeColor)}
   `;
   shadowRoot.appendChild(dynamicStyleEl);
 
@@ -3442,7 +3441,10 @@ async function initializeChatWidget() {
   // Pure UI: it owns no live-chat state, see src/games/index.js. The
   // leaderboard is per website; the session token proves a round came from a
   // visitor who is really waiting (backend /api/live/games).
-  const gameCenter = createGameCenter({
+  // The games (code + their CSS) are an on-demand part of the core (dist/core/games.<hash>.js): fetched only when a
+  // visitor really waits for a live agent (armOffer). Until then gameCenter is a small stand-in with the same three
+  // calls. If the part cannot be fetched, the wait simply shows no game offer; the next wait tries again.
+  const gameCenterOptions = () => ({
     mountTarget: chatWindow,
     bestKey: (game) => `ultimo_game_best-${botId}-${game}`,
     leaderboard: {
@@ -3467,6 +3469,44 @@ async function initializeChatWidget() {
       },
     },
   });
+  const gameCenter = (() => {
+    let impl = null;
+    let loading = null;
+    let windowOpen = false;
+    let waitGen = 0; // bumped by teardown(): an offer whose wait ended while the part was loading is dropped
+    const load = () => {
+      if (impl) return Promise.resolve(impl);
+      if (!loading) {
+        loading = import(/* webpackChunkName: "games" */ './games/index.js').then((m) => {
+          const css = document.createElement('style');
+          css.textContent = m.gameStyles(themeColor);
+          shadowRoot.appendChild(css);
+          impl = m.createGameCenter(gameCenterOptions());
+          impl.setWindowOpen(windowOpen);
+          return impl;
+        }, (err) => {
+          loading = null; // the next wait tries again
+          try { console.warn('Ultimo Bots: waiting-room games could not be loaded', err && err.message); } catch (_e) { /* */ }
+          return null;
+        });
+      }
+      return loading;
+    };
+    return {
+      armOffer(noticeEl) {
+        const gen = waitGen;
+        load().then((gc) => { if (gc && gen === waitGen && noticeEl && noticeEl.isConnected) gc.armOffer(noticeEl); });
+      },
+      teardown() {
+        waitGen += 1;
+        if (impl) impl.teardown();
+      },
+      setWindowOpen(open) {
+        windowOpen = !!open;
+        if (impl) impl.setWindowOpen(windowOpen);
+      },
+    };
+  })();
 
   // Create spacer + sentinel elements for scroll positioning
   const bottomSpacerEl = document.createElement('div');

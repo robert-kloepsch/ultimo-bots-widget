@@ -28,6 +28,11 @@ const core = {
   entry: './src/index.js',
   output: {
     filename: 'core/widget.[contenthash:10].js',
+    // on-demand parts of the core (src/public-path.js says where from), immutable like the core itself
+    chunkFilename: 'core/[name].[contenthash:10].js',
+    // own names on the page, so a host page's own webpack app never shares our chunk registry
+    uniqueName: 'ultimoBotsWidget',
+    chunkLoadingGlobal: '__ultimoBotsChunks',
     path: DIST,
     clean: { keep: /^core[\\/]/ },
     publicPath: '',
