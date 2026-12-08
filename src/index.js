@@ -2923,6 +2923,7 @@ async function initializeChatWidget() {
   unreadBadge.className = 'saicf-unread-badge hidden';
   let unreadText = '';
   let badgeLaidAtSize = 0; // launcher width the badge was last drawn for
+  let badgeLaidAtScale = 0; // bitmap resolution the badge was last drawn at (0: SVG)
   unreadBadge.setAttribute('role', 'status');
   unreadBadge.addEventListener('animationend', () => unreadBadge.classList.remove('pop')); // nothing left scaled after the pop
   chatWidgetIcon.appendChild(unreadBadge);
@@ -3042,18 +3043,157 @@ async function initializeChatWidget() {
     svg.appendChild(ring);
     svg.appendChild(dot);
     svg.appendChild(num);
-    unreadBadge.replaceChildren(svg);
+    if (bitmapFaces()) {
+      // the same drawing as a bitmap at the screen's resolution (see bitmapFaces): ring, red circle, number
+      const k = faceScale();
+      const cv = document.createElement('canvas');
+      cv.width = Math.ceil(W * k);
+      cv.height = Math.ceil(H * k);
+      const ctx = cv.getContext('2d');
+      ctx.scale(k, k);
+      ctx.fillStyle = badgeRingColour();
+      ctx.fill(new Path2D(roundedRectPath(0, 0, W, H, H / 2)));
+      ctx.fillStyle = BADGE_RED;
+      ctx.fill(new Path2D(roundedRectPath(BADGE_RING, BADGE_RING, w, d, d / 2)));
+      ctx.fillStyle = '#fff';
+      ctx.font = '700 ' + fs + 'px ' + BADGE_FONT;
+      ctx.textBaseline = 'alphabetic';
+      ctx.textAlign = 'left';
+      ctx.fillText(text, tx, ty);
+      const img = document.createElement('img');
+      img.alt = '';
+      img.setAttribute('aria-hidden', 'true');
+      img.width = W;
+      img.height = H;
+      img.style.cssText = 'display:block;width:' + W + 'px;height:' + H + 'px;';
+      img.src = cv.toDataURL('image/png');
+      unreadBadge.replaceChildren(img);
+      badgeLaidAtScale = k;
+    } else {
+      unreadBadge.replaceChildren(svg);
+      badgeLaidAtScale = 0;
+    }
     unreadBadge.setAttribute('aria-label', text);
   }
-  // Redraw the badge only when the launcher really changes size (phone/desktop breakpoint). Phones fire window resize
-  // on every step of the toolbar sliding away during a scroll; redrawing the badge then made it and the launcher
-  // tremble (Robert, 2026-12-08). A ResizeObserver on the launcher does nothing while the page scrolls.
-  const relayoutBadgeIfResized = () => {
+  // ── Phones and tablets: the closed launcher's icon and badge as bitmaps ──
+  // iPhone Safari draws inline SVG in the fixed launcher again on every step while its toolbar slides during a
+  // scroll, at a slightly different sub-pixel spot each time: the white bubble and the red badge tremble (Robert,
+  // 2026-12-08; on his iPhone only the bitmap variant of the test page stayed calm). Where the device cannot hover
+  // ((hover: hover) false, the same condition that keeps the dots' hover animation off there), the bubble and the
+  // badge are drawn once into a bitmap at the screen's resolution, at exactly the spot and size of the SVG. The SVG
+  // stays in place, invisible (the badge position is measured from it). Devices with a mouse keep the SVG and the
+  // hover animation as before. Redrawn when the launcher size, the pixel ratio, the pinch zoom or the hover
+  // capability changes; owner icon images are left alone.
+  const hoverMQ = window.matchMedia ? window.matchMedia('(hover: hover)') : null;
+  function bitmapFaces() {
+    return !!hoverMQ && !hoverMQ.matches && typeof Path2D === 'function' && !!document.createElement('canvas').getContext;
+  }
+  // device pixels per CSS pixel, pinch zoom included, so the bitmap stays as sharp as the vector drawing
+  function faceScale() {
+    const z = (window.visualViewport && window.visualViewport.scale) || 1;
+    return Math.min(12, Math.max(1, Math.ceil((window.devicePixelRatio || 1) * Math.max(1, z) - 0.01)));
+  }
+  function roundedRectPath(x, y, w, h, r) {
+    r = Math.min(r, w / 2, h / 2);
+    return 'M' + (x + r) + ' ' + y + 'H' + (x + w - r) + 'A' + r + ' ' + r + ' 0 0 1 ' + (x + w) + ' ' + (y + r) +
+      'V' + (y + h - r) + 'A' + r + ' ' + r + ' 0 0 1 ' + (x + w - r) + ' ' + (y + h) + 'H' + (x + r) +
+      'A' + r + ' ' + r + ' 0 0 1 ' + x + ' ' + (y + h - r) + 'V' + (y + r) + 'A' + r + ' ' + r + ' 0 0 1 ' + (x + r) + ' ' + y + 'Z';
+  }
+  let bubbleBitmap = null;
+  let bubbleLaidKey = '';
+  function drawBubbleBitmap() {
+    const svg = chatWidgetIcon.querySelector('svg.saicf-bubble');
+    if (!svg) return; // the owner's own icon image
+    if (!bitmapFaces()) {
+      if (bubbleBitmap) { bubbleBitmap.remove(); bubbleBitmap = null; }
+      svg.style.removeProperty('visibility');
+      bubbleLaidKey = '';
+      return;
+    }
+    const L = chatWidgetIcon.getBoundingClientRect();
+    const S = svg.getBoundingClientRect();
+    if (!L.width || !S.width) return;
+    // where the 24-unit viewBox is drawn inside the SVG box (meet: the smaller side, centred), relative to the launcher;
+    // browsers paint the SVG box snapped to device pixels, so the bitmap snaps it the same way
+    const z = L.width / chatWidgetIcon.offsetWidth || 1; // a launcher drawn scaled (zoom on Wix phones)
+    const dpr = window.devicePixelRatio || 1;
+    const snap = (v) => Math.round(v * dpr) / dpr;
+    const sl = snap(S.left) - L.left, st = snap(S.top) - L.top;
+    const sw = snap(S.right) - snap(S.left), sh = snap(S.bottom) - snap(S.top);
+    const side = Math.min(sw, sh) / z;
+    const x0 = sl / z + (sw / z - side) / 2;
+    const y0 = st / z + (sh / z - side) / 2;
+    const k = faceScale();
+    const white = getComputedStyle(chatWidgetIcon).color || '#fff';
+    const core = svg.querySelector('.saicf-bubble-core');
+    const coreFill = (core && getComputedStyle(core).fill) || themeColor;
+    const key = [x0, y0, side, k, white, coreFill].join('|');
+    if (key === bubbleLaidKey && bubbleBitmap) return;
+    // whole-pixel box around the drawing; the drawing keeps its exact sub-pixel spot inside it
+    const bx = Math.floor(x0), by = Math.floor(y0);
+    const bw = Math.ceil(x0 + side) - bx, bh = Math.ceil(y0 + side) - by;
+    const cv = document.createElement('canvas');
+    cv.width = bw * k;
+    cv.height = bh * k;
+    const ctx = cv.getContext('2d');
+    ctx.scale(k, k);
+    ctx.translate(x0 - bx, y0 - by);
+    ctx.scale(side / 24, side / 24);
+    ctx.fillStyle = white;
+    ctx.fill(new Path2D(svg.querySelector('path').getAttribute('d')));
+    ctx.fillStyle = coreFill;
+    ctx.fill(new Path2D(roundedRectPath(5.4, 6.4, 13.2, 8, 2.1)));
+    if (!bubbleBitmap) {
+      bubbleBitmap = document.createElement('img');
+      bubbleBitmap.className = 'saicf-bubble-bitmap';
+      bubbleBitmap.alt = '';
+      bubbleBitmap.setAttribute('aria-hidden', 'true');
+      chatWidgetIcon.appendChild(bubbleBitmap);
+    }
+    bubbleBitmap.style.cssText = 'position:absolute;left:' + bx + 'px;top:' + by + 'px;width:' + bw + 'px;height:' + bh +
+      'px;margin:0;padding:0;border:0;display:block;pointer-events:none;';
+    bubbleBitmap.onload = () => { svg.style.visibility = 'hidden'; };
+    bubbleBitmap.src = cv.toDataURL('image/png');
+    bubbleLaidKey = key;
+  }
+  // Redraw only when the launcher really changes size (phone/desktop breakpoint), the pixel ratio or zoom changes, or
+  // the device gains or loses a mouse. Phones fire window resize on every step of the toolbar sliding away during a
+  // scroll; redrawing then made the badge and the launcher tremble (Robert, 2026-12-08). A ResizeObserver on the
+  // launcher does nothing while the page scrolls.
+  const relayoutFaces = () => {
+    drawBubbleBitmap();
     if (unreadBadge.classList.contains('hidden')) return;
-    if (chatWidgetIcon.offsetWidth && chatWidgetIcon.offsetWidth !== badgeLaidAtSize) layoutUnreadBadge();
+    const scaleNow = bitmapFaces() ? faceScale() : 0;
+    if ((chatWidgetIcon.offsetWidth && chatWidgetIcon.offsetWidth !== badgeLaidAtSize) || scaleNow !== badgeLaidAtScale) layoutUnreadBadge();
   };
-  if (window.ResizeObserver) new ResizeObserver(relayoutBadgeIfResized).observe(chatWidgetIcon);
+  const relayoutBadgeIfResized = relayoutFaces;
+  if (window.ResizeObserver) new ResizeObserver(relayoutFaces).observe(chatWidgetIcon);
   else window.addEventListener('resize', relayoutBadgeIfResized, { passive: true });
+  if (hoverMQ) {
+    if (hoverMQ.addEventListener) hoverMQ.addEventListener('change', relayoutFaces);
+    else if (hoverMQ.addListener) hoverMQ.addListener(relayoutFaces);
+  }
+  if (window.matchMedia && window.devicePixelRatio) {
+    // pixel ratio changes (browser zoom, moving the window to another screen): one listener per ratio
+    const watchRatio = () => {
+      const mq = window.matchMedia('(resolution: ' + window.devicePixelRatio + 'dppx)');
+      const onChange = () => { if (mq.removeEventListener) mq.removeEventListener('change', onChange); relayoutFaces(); watchRatio(); };
+      if (mq.addEventListener) mq.addEventListener('change', onChange);
+    };
+    watchRatio();
+  }
+  if (window.visualViewport) {
+    // pinch zoom: redraw sharper once the zoom has settled; a scroll only compares one number
+    let zoomSeen = window.visualViewport.scale || 1;
+    let zoomTimer = 0;
+    window.visualViewport.addEventListener('resize', () => {
+      const zNow = window.visualViewport.scale || 1;
+      if (Math.abs(zNow - zoomSeen) < 0.01 || !bitmapFaces()) return;
+      zoomSeen = zNow;
+      clearTimeout(zoomTimer);
+      zoomTimer = setTimeout(relayoutFaces, 250);
+    }, { passive: true });
+  }
 
   const chatOverlay = document.createElement('div');
   chatOverlay.className = 'saicf-chat-overlay hidden';
