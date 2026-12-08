@@ -3059,7 +3059,7 @@ async function initializeChatWidget() {
   chatWindow.className = 'saicf-chat-window hidden';
 
   const logoHTML = logo
-    ? `<img src="${logo}" alt="Chat Logo"
+    ? `<img src="${logo}" alt="Chat Logo" width="30" height="30" loading="lazy" decoding="async"
          style="height:30px;width:30px;border-radius:50%;object-fit:cover;"/>`
     : '';
   const headerHTML = `
@@ -3141,7 +3141,7 @@ async function initializeChatWidget() {
         <div class="saicf-powered-by">
           <${customBrandingUrl ? `a href="${customBrandingUrl.replace(/&/g, '&amp;')}" target="_blank" rel="noopener"` : 'span'}
             class="saicf-powered-by-text saicf-powered-by-text--custom">${customBrandingLogo
-            ? `<img class="saicf-powered-by-logo" src="${customBrandingLogo.replace(/&/g, '&amp;')}" alt="${customBrandingText ? '' : 'Logo'}" decoding="async">`
+            ? `<img class="saicf-powered-by-logo" src="${customBrandingLogo.replace(/&/g, '&amp;')}" alt="${customBrandingText ? '' : 'Logo'}" loading="lazy" decoding="async">`
             : ''}${customBrandingText ? `<span class="saicf-powered-by-label">${customBrandingTextHtml}</span>` : ''}</${customBrandingUrl ? 'a' : 'span'}>
         </div>
       `
