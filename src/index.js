@@ -2922,6 +2922,7 @@ async function initializeChatWidget() {
   const unreadBadge = document.createElement('div');
   unreadBadge.className = 'saicf-unread-badge hidden';
   let unreadText = '';
+  let badgeLaidAtSize = 0; // launcher width the badge was last drawn for
   unreadBadge.setAttribute('role', 'status');
   unreadBadge.addEventListener('animationend', () => unreadBadge.classList.remove('pop')); // nothing left scaled after the pop
   chatWidgetIcon.appendChild(unreadBadge);
@@ -2999,9 +3000,13 @@ async function initializeChatWidget() {
     const W = w + 2 * BADGE_RING, H = d + 2 * BADGE_RING;
     const c = badgeCentreOffset(size, radius, d / 2 + BADGE_RING);
     const isLeft = chatWidgetIcon.classList.contains('align-left');
-    unreadBadge.style.top = (c - H / 2) + 'px';
-    unreadBadge.style.right = isLeft ? 'auto' : (c - H / 2) + 'px';
-    unreadBadge.style.left = isLeft ? (c - H / 2) + 'px' : 'auto';
+    // whole pixels: a badge at a fractional offset is re-snapped differently each frame while a phone's toolbar
+    // slides during a fast scroll, and trembles
+    const off = Math.round(c - H / 2) + 'px';
+    unreadBadge.style.top = off;
+    unreadBadge.style.right = isLeft ? 'auto' : off;
+    unreadBadge.style.left = isLeft ? off : 'auto';
+    badgeLaidAtSize = size;
     // a pill (9+) keeps its round end where the single digit circle sits and grows inwards
     const cx = W / 2, cy = H / 2;
     const tx = ink ? cx - (ink.r - ink.l) / 2 : cx;
@@ -3040,9 +3045,15 @@ async function initializeChatWidget() {
     unreadBadge.replaceChildren(svg);
     unreadBadge.setAttribute('aria-label', text);
   }
-  window.addEventListener('resize', () => {
-    if (!unreadBadge.classList.contains('hidden')) layoutUnreadBadge();
-  });
+  // Redraw the badge only when the launcher really changes size (phone/desktop breakpoint). Phones fire window resize
+  // on every step of the toolbar sliding away during a scroll; redrawing the badge then made it and the launcher
+  // tremble (Robert, 2026-12-08). A ResizeObserver on the launcher does nothing while the page scrolls.
+  const relayoutBadgeIfResized = () => {
+    if (unreadBadge.classList.contains('hidden')) return;
+    if (chatWidgetIcon.offsetWidth && chatWidgetIcon.offsetWidth !== badgeLaidAtSize) layoutUnreadBadge();
+  };
+  if (window.ResizeObserver) new ResizeObserver(relayoutBadgeIfResized).observe(chatWidgetIcon);
+  else window.addEventListener('resize', relayoutBadgeIfResized, { passive: true });
 
   const chatOverlay = document.createElement('div');
   chatOverlay.className = 'saicf-chat-overlay hidden';
@@ -6330,10 +6341,17 @@ function toggleMenu(open) {
       teaser.style.setProperty('--saicf-teaser-kb', kb + 'px');
     }
     if (teaserVP) {
-      teaserVP.addEventListener('resize', liftAboveKeyboard);
-      teaserVP.addEventListener('scroll', liftAboveKeyboard);
-      input.addEventListener('focus', () => { [300, 800].forEach((ms) => setTimeout(liftAboveKeyboard, ms)); });
-      input.addEventListener('blur', () => setTimeout(liftAboveKeyboard, 0));
+      // listen to the viewport only while the field is focused (keyboard up), not during every page scroll
+      input.addEventListener('focus', () => {
+        teaserVP.addEventListener('resize', liftAboveKeyboard);
+        teaserVP.addEventListener('scroll', liftAboveKeyboard);
+        [300, 800].forEach((ms) => setTimeout(liftAboveKeyboard, ms));
+      });
+      input.addEventListener('blur', () => {
+        teaserVP.removeEventListener('resize', liftAboveKeyboard);
+        teaserVP.removeEventListener('scroll', liftAboveKeyboard);
+        setTimeout(liftAboveKeyboard, 0);
+      });
     }
 
     // ── the questions typed into the placeholder ──
@@ -6344,12 +6362,17 @@ function toggleMenu(open) {
     let frame = 0;
     let sleep = 0;
     let index = 0;
+    // While the page scrolls the typing holds still (no text change, no layout in the fixed widget during the
+    // scroll), and goes on 300 ms after the last scroll event. The listener only notes the time.
+    let scrolledAt = 0;
+    const noteScroll = () => { scrolledAt = performance.now(); };
     function stopTyping() {
       if (frame) cancelAnimationFrame(frame);
       clearTimeout(sleep);
       frame = 0;
       sleep = 0;
       ph.classList.remove('caret', 'busy');
+      window.removeEventListener('scroll', noteScroll);
     }
     function startTyping() {
       if (frame) return;
@@ -6366,9 +6389,11 @@ function toggleMenu(open) {
       let nextAt = performance.now() + 400;
       phText.textContent = '';
       ph.classList.add('caret');
+      window.addEventListener('scroll', noteScroll, { passive: true });
       const step = () => 20 + Math.random() * 30;
       const tick = (now) => {
         frame = -1; // running (stopTyping clears the timer)
+        if (now - scrolledAt < 300) nextAt = Math.max(nextAt, scrolledAt + 300);
         if (now < nextAt - 4) {
           const wait = nextAt - now;
           if (wait > 24) sleep = setTimeout(() => { frame = requestAnimationFrame(tick); }, wait - 12);
