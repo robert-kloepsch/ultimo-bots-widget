@@ -52,12 +52,13 @@ npm ci            # node_modules may come from webflow-1.3.0; ci restores main's
 npm run build     # = webpack → dist/core/widget.<hash>.js (the widget), dist/bundle.js (loader), index.html, cloud.png
 ```
 
-- **Loader + core (branch feature/teaser-input-r9, not on main yet):** `dist/bundle.js` is a ~1 KB loader
+- **Loader + core (branch feature/widget-speed, from 2026-12-08):** `dist/bundle.js` is a ~1 KB loader
   ([`src/loader.js`](src/loader.js)); it fetches `dist/core/widget.<contenthash>.js` once the host page has painted its
   first screen (LCP entry + viewport images or load event, at the latest 6 s), so the widget no longer competes with
   the page's LCP. Core files are immutable and **never deleted by a build** (`clean.keep`): a cached loader must
   find its core. A rollback restores a full `bundle.js` but keeps `dist/core/`. The portal Design preview
   (`widgetSandbox.js`) follows the loader to the core. Measurements: `../outputs/widget-seo-speed-2026-12-08/`.
+- **On-demand chunks:** the waiting-room games (`src/games/`) are a separate file `dist/core/games.<contenthash>.js`, fetched with `import()` only when a visitor waits for a live agent. [`src/public-path.js`](src/public-path.js) (imported first) points webpack at the folder the core was loaded from (fallback: the GitHub Pages dist), `uniqueName` / `chunkLoadingGlobal` keep our chunks apart from a host page's own webpack. A failed fetch offers no game; the next wait tries again. Not split (yet): the product gallery (inside the main closure) and marked/DOMPurify (sanitizing is synchronous). A site CSP that allows exactly `.../dist/bundle.js` must also allow `.../dist/core/`.
 
 - **Test on the dev box** (the only test environment): from this repo, `bash ../_deploy/sync-to-dev.sh ultimo-bots-widget`
   copies the working tree to the box, points it at the dev API and rebuilds; the bundle is then served at
