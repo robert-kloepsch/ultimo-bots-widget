@@ -1608,14 +1608,19 @@ async function initializeChatWidget() {
     /**********************************************************
      * Pop-up message styles
      **********************************************************/
+    /* Same look as the question cards of the message field (teaser_input): white cards, corners from the widget's
+       corner setting (up to 22 px), 8 px between everything, the same shadow, hairline, grey X and entrance. */
     .saicf-pop-up-container {
       position: fixed;
       right: 20px;
-      bottom: calc(30px + var(--widget-size));
+      bottom: calc(28px + var(--widget-size));
       display: flex;
       flex-direction: column;
+      align-items: stretch;
       gap: 8px;
+      max-width: min(320px, calc(100vw - 40px));
       z-index: 999999;
+      font-family: var(--saicf-font-family, "DM Sans", sans-serif);
     }
     .saicf-pop-up-container.hidden {
       pointer-events: none;
@@ -1626,54 +1631,61 @@ async function initializeChatWidget() {
     }
 
     .saicf-pop-up-container.elevated {
-      bottom: calc(80px + var(--widget-size));   /* 55 px (icon) + 10 px gap */
+      bottom: calc(78px + var(--widget-size));   /* elevated launcher + 8 px gap */
     }
 
     .saicf-pop-up-message {
-      background:rgb(250, 250, 250);
-      padding: 8px 12px;
-      border-radius: 12px;
-      box-shadow: 0 4px 8px rgba(0, 0, 0, 0.15);
-      font-size: 16px;
-      color: #000000;
-      max-width: 320px;
-      line-height: 1.3;
-      border: 1px solid rgb(232, 232, 232);
+      padding: 10px 18px;
+      border: 1px solid rgba(0, 0, 0, .06);
+      border-radius: min(22px, calc(var(--saicf-teaser-r, 50) * .6px));
+      background: #fff;
+      box-shadow: rgba(0, 0, 0, .16) 0 1px 3px -1px, rgba(0, 0, 0, .14) 0 4px 12px -3px, rgba(0, 0, 0, .08) 0 12px 32px -6px;
+      color: #111;
+      font: 400 14px/1.5 var(--saicf-font-family, "DM Sans", sans-serif);
+      text-align: left;
+      overflow-wrap: anywhere;
       cursor: pointer;
+      opacity: 0;
+      transform: translateY(8px);
+      transition: opacity .22s ease-out, transform .22s ease-out, background-color .15s ease;
     }
-    .saicf-pop-up-close{
-      background:none;
-      border:none;
-      outline:none;
-      font-weight:500;
-      color:rgb(163,163,163);
-      align-self:flex-end;
-      cursor:pointer;
-      margin-bottom:0;
-      transition: opacity 0.3s ease, transform 0.3s ease;
+    .saicf-pop-up-message.show { opacity: 1; transform: none; }
+    .saicf-pop-up-message:hover { background: #f5f5f5; }
+    /* the X: on the stack's outer edge (left; right when the launcher is on the left), 8 px above the top card */
+    .saicf-pop-up-close {
+      align-self: flex-start;
+      flex: none;
+      width: 24px;
+      height: 24px;
+      margin: 0;
+      padding: 0;
+      border: 0;
+      outline: none;
+      border-radius: calc(var(--saicf-teaser-r, 50) * .24px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: rgb(240, 240, 240);
+      color: rgb(110, 110, 110);
+      cursor: pointer;
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+      transition: background-color .15s ease;
     }
-
-    .saicf-pop-up-close:hover{
-      transform: scale(1.05);
+    .saicf-pop-up-container.align-left .saicf-pop-up-close { align-self: flex-end; }
+    .saicf-pop-up-close svg { width: 12px; height: 12px; display: block; flex: none; }
+    .saicf-pop-up-close:hover, .saicf-pop-up-close:focus-visible { background: rgb(227, 227, 227); color: #111; }
+    .saicf-pop-up-close.show {
+      opacity: 1;
+      visibility: visible;
+      pointer-events: auto;
+      animation: saicf-pop-up-x-in .22s ease-out both;
     }
-
-    .saicf-pop-up-close{
-      opacity:0;
-      pointer-events:none;
-    }
-    .saicf-pop-up-close.show{
-      opacity:1;
-      pointer-events:auto;
-    }
-
-    .saicf-pop-up-message{
-      opacity:0;
-      transform:translateY(6px);
-      transition:opacity .4s ease, transform .4s ease;
-    }
-    .saicf-pop-up-message.show{
-      opacity:1;
-      transform:translateY(0);
+    @keyframes saicf-pop-up-x-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+    @media (prefers-reduced-motion: reduce) {
+      .saicf-pop-up-message { transition: none; transform: none; }
+      .saicf-pop-up-close.show { animation: none; }
     }
 
     /* ───────── Unread-agent badge on the minimized chat icon ───────── */
@@ -1974,15 +1986,11 @@ async function initializeChatWidget() {
       }
       .saicf-pop-up-container {
         right: 20px;
-        bottom: calc(30px + var(--widget-size));
+        bottom: calc(28px + var(--widget-size));
       }
       .saicf-pop-up-container.align-left {
         left: 20px !important;
         right: auto !important;
-      }
-      .saicf-pop-up-message {
-        padding: 7px 10px;
-        font-size: 14px;
       }
       .saicf-chat-window.align-left {
         left: 0 !important;
@@ -3056,23 +3064,17 @@ async function initializeChatWidget() {
   const popUpCloseBtn = document.createElement('button');
   popUpCloseBtn.className = 'saicf-pop-up-close';
   popUpCloseBtn.setAttribute('aria-label', 'Close pop-up message');
-  popUpCloseBtn.innerHTML = `
-    <svg viewBox="0 0 384 512" style="height:1.5em; width:1.5em; fill:currentColor; margin-bottom: 2px;">
-      <path d="M310.6 361.4 233.3 284l77.3-77.3c12.5-12.5 12.5-32.8 0-45.3-12.5-12.5-32.8-12.5-45.3 0L188 238.7 110.7 161.4c-12.5-12.5-32.8-12.5-45.3 0-12.5 12.5-12.5 32.8 0 45.3l77.3 77.3-77.3 77.3c-12.5 12.5-12.5 32.8 0 45.3 12.5 12.5 32.8 12.5 45.3 0L188 327.3l77.3 77.3c12.5 12.5 32.8 12.5 45.3 0 12.5-12.5 12.5-32.8 0-45.3z"/>
-    </svg>
-  `;
-  popUpCloseBtn.style.backgroundColor = themeColor;
-  popUpCloseBtn.style.color = headerFontColor;
-  popUpCloseBtn.style.borderRadius = '50%';
-  popUpCloseBtn.style.padding = '0px';
-  popUpCloseBtn.style.width = '24px';
-  popUpCloseBtn.style.height = '24px';
-  popUpCloseBtn.style.display = 'flex';
-  popUpCloseBtn.style.alignItems = 'center';
-  popUpCloseBtn.style.justifyContent = 'center';
+  popUpCloseBtn.type = 'button';
+  popUpCloseBtn.innerHTML = '<svg viewBox="0 0 12 12" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" d="M3 3l6 6M9 3 3 9"/></svg>';
+  {
+    // corners like the launcher's (% of its height), the same rule as the message field's cards
+    const r = Number(widgetBorderRadius);
+    popUpContainer.style.setProperty('--saicf-teaser-r', String(Number.isFinite(r) ? Math.min(50, Math.max(0, r)) : 50));
+  }
   popUpContainer.appendChild(popUpCloseBtn);
 
   welcomeMessages.forEach(msg => {
+    if (!String(msg ?? '').trim()) return; // no empty card when the agent has no welcome message
     const msgEl = document.createElement('div');
     msgEl.className = 'saicf-pop-up-message';
     msgEl.innerHTML = msg.replace(/\n/g, '<br>');
@@ -5815,8 +5817,13 @@ function toggleMenu(open) {
   // the chat (with the pre-chat form on, the message waits for the form). Leaving the field empty (Esc, a click
   // elsewhere, the X above the top card) shrinks it back and the launcher returns; the X shows only while the cards
   // are open and hides nothing for good (Robert, 2026-12-08: no permanent hiding any more, old
-  // ultimo_teaser_dismissed-* keys are dropped). With the field on, the automatic welcome pop-ups stay away (see
-  // showPopUpSequentially); the pop-up setting itself is kept.
+  // ultimo_teaser_dismissed-* keys are dropped). With the field on and attention pop-ups on, the welcome messages
+  // come after the pop-up delay as cards above the resting field (teaserGreet, called from showPopUpSequentially);
+  // the field stays small and the launcher stays, the X sends them away for the session like the pop-up's X, and a
+  // click into the field swaps them for the question cards.
+  // TEASER_GREET_WITH_QUESTIONS: the other option (not chosen yet): the questions come along under the welcome cards.
+  const TEASER_GREET_WITH_QUESTIONS = false;
+  let teaserGreet = null;
   (function setUpTeaser() {
     if (widgetConfig.teaser_input !== true) return;
     // the X no longer hides the field for good: drop the old mark (used 2026-12-07 until 2026-12-08)
@@ -5842,6 +5849,7 @@ function toggleMenu(open) {
     teaser.innerHTML = `
       <div class="saicf-teaser-zone" aria-hidden="true"></div>
       <button type="button" class="saicf-teaser-hide"><svg viewBox="0 0 12 12" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" d="M3 3l6 6M9 3 3 9"/></svg></button>
+      <div class="saicf-teaser-greet"></div>
       <div class="saicf-teaser-cards"></div>
       <form class="saicf-teaser-field" novalidate>
         <input class="saicf-teaser-input" type="text" autocomplete="off" maxlength="2000">
@@ -5850,6 +5858,7 @@ function toggleMenu(open) {
       </form>`;
     const hideBtn = teaser.querySelector('.saicf-teaser-hide');
     const cards = teaser.querySelector('.saicf-teaser-cards');
+    const greet = teaser.querySelector('.saicf-teaser-greet');
     const form = teaser.querySelector('.saicf-teaser-field');
     const input = teaser.querySelector('.saicf-teaser-input');
     const ph = teaser.querySelector('.saicf-teaser-ph');
@@ -5983,6 +5992,17 @@ function toggleMenu(open) {
         margin-bottom: 8px;
       }
       .saicf-teaser.open .saicf-teaser-cards { display: flex; }
+      /* welcome cards above the resting field (attention pop-ups on): as wide as the small field, on its side */
+      .saicf-teaser-greet {
+        display: none;
+        flex-direction: column;
+        gap: 8px;
+        width: 228px;
+        max-width: 100%;
+        margin-bottom: 8px;
+      }
+      .saicf-teaser.greet:not(.open) .saicf-teaser-greet { display: flex; }
+      .saicf-teaser-greet .saicf-teaser-card { white-space: pre-line; overflow-wrap: anywhere; animation-delay: 0s; }
       .saicf-teaser-card {
         display: block;
         width: 100%;
@@ -6049,7 +6069,8 @@ function toggleMenu(open) {
       .saicf-teaser.align-left .saicf-teaser-hide { left: auto; right: 0; }
       .saicf-teaser-hide svg { width: 12px; height: 12px; display: block; flex: none; }
       .saicf-teaser-hide:hover { background: rgb(227, 227, 227); color: #111; }
-      .saicf-teaser.open .saicf-teaser-hide {
+      .saicf-teaser.greet.greet-x:not(.open) .saicf-teaser-hide { animation: saicf-teaser-x-up .22s ease-out both; }
+      .saicf-teaser.open .saicf-teaser-hide, .saicf-teaser.greet.greet-x .saicf-teaser-hide {
         opacity: 1;
         visibility: visible;
         transition: opacity 80ms linear 0s, visibility 0s linear 0s, background-color .15s ease;
@@ -6085,7 +6106,7 @@ function toggleMenu(open) {
         /* phones: the field fills the row, from the same margin on the left as the launcher has on the right */
         .saicf-teaser { left: 20px; right: 20px; width: auto; max-width: none; }
         .saicf-teaser.align-left { left: 25px; right: 25px; }
-        .saicf-teaser-field, .saicf-teaser-zone { width: calc(100% - var(--widget-size) - 8px); }
+        .saicf-teaser-field, .saicf-teaser-zone, .saicf-teaser-greet { width: calc(100% - var(--widget-size) - 8px); }
         .saicf-teaser-scrim, .saicf-teaser-scrim.align-left { background: linear-gradient(to top, rgba(0, 0, 0, .18), rgba(0, 0, 0, .08) 40%, rgba(0, 0, 0, 0) 75%); }
       }
       @media (max-width: 319px) { .saicf-teaser { display: none !important; } }
@@ -6112,6 +6133,7 @@ function toggleMenu(open) {
         window.removeEventListener('scroll', onWaitScroll);
         clearTimeout(waitTimer);
         teaser.classList.remove('waiting');
+        if (greetPending) showGreet();
       };
       const onWaitScroll = () => {
         if (Math.abs(window.scrollY - startY) > window.innerHeight / 3) arrive();
@@ -6204,6 +6226,7 @@ function toggleMenu(open) {
     const isOpen = () => teaser.classList.contains('expanded');
     function expand() {
       if (isOpen()) return;
+      if (teaser.classList.contains('greet') || greetPending) endGreet(true);
       stopTyping();
       ph.classList.add('off');
       input.placeholder = placeholder;
@@ -6217,6 +6240,45 @@ function toggleMenu(open) {
         markPopUpSeen();
       }
     }
+    // ── welcome cards above the resting field (see TEASER_GREET_WITH_QUESTIONS above) ──
+    const greetTexts = welcomeMessages.map((m) => String(m ?? '').trim()).filter(Boolean);
+    let greetTimers = [];
+    let greetPending = false;
+    function showGreet() {
+      if (widgetOpenedOnce || popUpSeen) return;
+      const items = greetTexts.map((text) => ({ text, welcome: true }));
+      if (TEASER_GREET_WITH_QUESTIONS) questions.forEach((text) => items.push({ text, welcome: false }));
+      if (!greetTexts.length) return;
+      // not yet on screen (phones wait for a scroll) or already open: show once the field is there and small
+      if (teaser.classList.contains('hidden') || teaser.classList.contains('waiting') || isOpen()) { greetPending = true; return; }
+      greetPending = false;
+      teaser.classList.add('greet');
+      items.forEach((item, i) => {
+        // one after another every 1.2 s, like the pop-up above the launcher
+        greetTimers.push(setTimeout(() => {
+          if (!teaser.classList.contains('greet')) return;
+          const card = document.createElement('button');
+          card.type = 'button';
+          card.className = 'saicf-teaser-card';
+          card.textContent = item.text;
+          card.addEventListener('click', () => {
+            if (item.welcome) { endGreet(true); openChatWindow(); } else { endGreet(true); submit(item.text); }
+          });
+          greet.appendChild(card);
+          if (i === 0) teaser.classList.add('greet-x');
+        }, i * 1200));
+      });
+    }
+    function endGreet(seen) {
+      greetPending = false;
+      greetTimers.forEach(clearTimeout);
+      greetTimers = [];
+      teaser.classList.remove('greet', 'greet-x');
+      greet.replaceChildren();
+      if (seen) { widgetOpenedOnce = true; markPopUpSeen(); }
+    }
+    teaserGreet = showGreet;
+
     function collapse() {
       teaser.classList.remove('open', 'expanded');
       scrim.classList.remove('on');
@@ -6233,7 +6295,7 @@ function toggleMenu(open) {
     function sync() {
       const show = !chatWindow.classList.contains('show');
       teaser.classList.toggle('hidden', !show);
-      if (!show) { collapse(); stopTyping(); return; }
+      if (!show) { endGreet(false); collapse(); stopTyping(); return; }
       if (shadowRoot.activeElement && teaser.contains(shadowRoot.activeElement)) return;
       rest();
     }
@@ -6253,7 +6315,7 @@ function toggleMenu(open) {
     document.addEventListener('pointerdown', (e) => {
       if (teaser.classList.contains('hidden')) return;
       const path = typeof e.composedPath === 'function' ? e.composedPath() : [];
-      if (path.includes(form) || path.includes(cards) || path.includes(hideBtn)) return;
+      if (path.includes(form) || path.includes(cards) || path.includes(greet) || path.includes(hideBtn)) return;
       if (isOpen() || (shadowRoot.activeElement === input)) { input.blur(); rest(); }
     }, true);
     document.addEventListener('keydown', (e) => {
@@ -6270,6 +6332,8 @@ function toggleMenu(open) {
     hideBtn.addEventListener('click', (e) => {
       e.preventDefault();
       e.stopPropagation();
+      // welcome cards on the small field: away for this session, like the pop-up's X
+      if (teaser.classList.contains('greet') && !isOpen()) { endGreet(true); return; }
       // closes the questions and shrinks the field; a click into the field brings them back
       input.blur();
       rest();
@@ -6351,11 +6415,12 @@ function toggleMenu(open) {
 
   function showPopUpSequentially() {
     if (widgetOpenedOnce || popUpSeen) return;
-    // the message field next to the launcher (teaser_input) shows the questions instead, on every screen
-    if (teaserReplacesPopUps()) return;
+    // with the message field next to the launcher (teaser_input) the welcome messages show as cards above the field
+    if (teaserReplacesPopUps()) { if (teaserGreet) teaserGreet(); return; }
+    const msgs = popUpContainer.querySelectorAll('.saicf-pop-up-message');
+    if (!msgs.length) return;
     popUpContainer.classList.remove('hidden');
 
-    const msgs = popUpContainer.querySelectorAll('.saicf-pop-up-message');
     msgs.forEach((msg, i) => {
       setTimeout(() => {
         msg.classList.add('show');
