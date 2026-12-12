@@ -6198,9 +6198,9 @@ function toggleMenu(open) {
   // A click into it hides the launcher and the field grows into the launcher's place; the questions show as cards
   // above it. A card, or a typed message with Enter / the arrow, opens the chat and sends it like a message typed in
   // the chat (with the pre-chat form on, the message waits for the form). Leaving the field empty (Esc, a click
-  // elsewhere, the X above the top card) shrinks it back and the launcher returns; the X shows only while the cards
-  // are open and hides nothing for good (Robert, 2026-12-08: no permanent hiding any more, old
-  // ultimo_teaser_dismissed-* keys are dropped). With the field on, the attention setting (pop_up_messages) no longer
+  // elsewhere, the X above the top card) shrinks it back and the launcher returns. Hovering over the small field
+  // shows the same X above it. There it hides the field until the page reloads.
+  // With the field on, the attention setting (pop_up_messages) no longer
   // pops the welcome messages up: after the delay the launcher gets the red unread badge instead (showWelcomeBadge,
   // from showPopUpSequentially; Robert 2026-12-08). Real messages from the team still show as cards, above the row of
   // field and launcher.
@@ -6412,7 +6412,7 @@ function toggleMenu(open) {
       .saicf-teaser.expanded .saicf-teaser-zone { width: 100%; }
       .saicf-teaser.open:hover .saicf-teaser-zone { pointer-events: auto; }
       .saicf-teaser-cards, .saicf-teaser-field { position: relative; z-index: 1; }
-      /* 8 px above the top card, only while the questions are open: it closes them and shrinks the field */
+      /* 8 px above the field on hover, or above the top card while the questions are open. */
       .saicf-teaser-hide {
         position: absolute;
         bottom: calc(100% + 8px);
@@ -6444,6 +6444,10 @@ function toggleMenu(open) {
         opacity: 1;
         visibility: visible;
         transition: opacity 80ms linear 0s, visibility 0s linear 0s, background-color .15s ease;
+      }
+      @media (hover: hover) {
+        .saicf-teaser:not(.expanded):hover .saicf-teaser-zone { pointer-events: auto; }
+        .saicf-teaser:not(.expanded):hover .saicf-teaser-hide { opacity: 1; visibility: visible; }
       }
       /* A soft shade behind field and cards while the questions are open, so white cards read on a white page.
          Desktop: a glow from the launcher's corner; phones: rising from the bottom edge. A tap on it closes the
@@ -6613,6 +6617,7 @@ function toggleMenu(open) {
     }
 
     // ── states ──
+    let dismissed = false; // Only for this page, including after opening and closing the chat.
     const isOpen = () => teaser.classList.contains('expanded');
     function expand() {
       if (isOpen()) return;
@@ -6645,7 +6650,7 @@ function toggleMenu(open) {
       startTyping();
     }
     function sync() {
-      const show = !chatWindow.classList.contains('show');
+      const show = !dismissed && !chatWindow.classList.contains('show');
       teaser.classList.toggle('hidden', !show);
       if (!show) { collapse(); stopTyping(); return; }
       if (shadowRoot.activeElement && teaser.contains(shadowRoot.activeElement)) return;
@@ -6684,9 +6689,14 @@ function toggleMenu(open) {
     hideBtn.addEventListener('click', (e) => {
       e.preventDefault();
       e.stopPropagation();
-      // closes the questions and shrinks the field; a click into the field brings them back
-      input.blur();
-      rest();
+      if (isOpen()) {
+        input.blur();
+        rest();
+      } else {
+        dismissed = true;
+        popUpContainer.classList.remove('with-field');
+        sync();
+      }
     });
 
     async function submit(text) {
@@ -6781,7 +6791,7 @@ function toggleMenu(open) {
     });
   }
 
-  // Same conditions under which setUpTeaser shows the field (switch on, not hidden with its X, screen wide enough).
+  // Keep welcome messages behind the badge even after the visitor dismisses the field.
   function teaserReplacesPopUps() {
     if (widgetConfig.teaser_input !== true) return false;
     if (window.matchMedia('(max-width: 319px)').matches) return false;
