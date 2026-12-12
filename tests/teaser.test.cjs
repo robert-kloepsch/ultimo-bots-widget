@@ -112,8 +112,10 @@ test('the message field beside the launcher', async (t) => {
       if (touch) await close.tap({ position: { x: 42, y: 42 } });
       else await close.click();
       await card.waitFor({ state: 'hidden' });
+      // After the cards collapse, the browser recalculates :hover on the next frame.
+      if (!touch) await close.waitFor({ state: 'hidden', timeout: 1000 });
       assert.ok(await input.isVisible());
-      assert.equal(await close.isVisible(), touch);
+      if (touch) assert.ok(await close.isVisible());
       await press(input);
       await card.waitFor();
     });

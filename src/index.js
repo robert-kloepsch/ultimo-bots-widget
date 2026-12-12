@@ -1,6 +1,9 @@
 import './public-path.js'; // first: where the on-demand parts of the core load from
 import { marked } from 'marked';
 import DOMPurify from 'dompurify';
+import { createChatArchive, pageStorage } from './chatArchive';
+import { chatIcons, mountChatHistory } from './chatHistoryView';
+import { chatCornerFactor, chatHistoryStyle } from './chatHistoryStyle';
 
 // Bundled, version-pinned (package.json) — the Webflow Marketplace requires
 // the shipped artifact to be self-contained: no runtime CDN imports. The
@@ -477,12 +480,13 @@ async function initializeChatWidget() {
   if (!botId) { console.error('User ID not found (data-user-id is missing)'); return; }
 
   const POPUP_KEY = `saicf-popup-seen-${botId}`;
-  let   popUpSeen = sessionStorage.getItem(POPUP_KEY) === '1';
+  let popUpSeen = false;
+  try { popUpSeen = sessionStorage.getItem(POPUP_KEY) === '1'; } catch { /* storage blocked */ }
 
   function markPopUpSeen() {
     if (!popUpSeen) {
       popUpSeen = true;
-      sessionStorage.setItem(POPUP_KEY, '1');
+      try { sessionStorage.setItem(POPUP_KEY, '1'); } catch { /* storage blocked */ }
     }
   }
 
@@ -651,10 +655,7 @@ async function initializeChatWidget() {
       font-weight: 700;
     }
     .saicf-chat-window {
-      /* Single flush line for every row of the panel: header, notice strip,
-         messages, quick replies, input. Change it here and the whole left and
-         right edge moves together. Edge icons are aligned by their visible
-         glyph (tight viewBox + ::after touch target), not by their icon box. */
+      /* The outer gutter aligns the header, messages, quick replies and input. */
       --saicf-gutter: 10px;
       position: fixed;
       bottom: 12px;
@@ -663,7 +664,7 @@ async function initializeChatWidget() {
       height: 620px;
       background-color: transparent;
       border: none;
-      border-radius: calc(16px * var(--saicf-rk, 1));
+      border-radius: var(--saicf-window-radius);
       /* Clip children to the rounded corners — the footer/input row has
          its own opaque background and would otherwise paint square
          bottom corners over the radius. */
@@ -688,7 +689,7 @@ async function initializeChatWidget() {
     .saicf-chat-header {
       color: white;
       padding: 10px var(--saicf-gutter);
-      border-radius: calc(16px * var(--saicf-rk, 1)) calc(16px * var(--saicf-rk, 1)) 0px 0px;
+      border-radius: var(--saicf-window-radius) var(--saicf-window-radius) 0 0;
       display: flex;
       flex-direction: column;
     }
@@ -829,48 +830,6 @@ async function initializeChatWidget() {
     .saicf-ai-disclosure-dismiss:focus-visible {
       outline: 2px solid #4a4658;
       outline-offset: 2px;
-    }
-    .saicf-close-btn {
-      position: relative;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      background: none;
-      border: none;
-      color: rgb(218, 43, 43);
-      margin: 0;
-      padding: 0;
-      outline: none;
-      cursor: pointer;
-    }
-    /* The button box equals the visible cross (the icon carries a tight
-       viewBox), so the glyph sits exactly on the gutter. Padding would push it
-       inward, so the touch target is restored with a transparent overlay. */
-    .saicf-close-btn svg {
-      /* 16.5px = the visible size of the old 32px icon box (264/512 glyph
-         at uniform scale). Same glyph on screen, box now equals it. */
-      display: block;
-      width: 16.5px;
-      height: 16.5px;
-      fill: currentColor;
-    }
-    .saicf-close-btn::after {
-      content: "";
-      position: absolute;
-      /* 8px sideways is exactly half the header-actions gap, so this target
-         never overlaps the one of the button next to it */
-      inset: -10px -8px;
-    }
-    .saicf-close-chat-widget-icon {
-      cursor: pointer;
-      transition: opacity 0.4s ease, transform 0.4s ease;
-    }
-    .saicf-close-chat-widget-icon .fa-xmark,
-    .saicf-close-chat-widget-icon svg {
-      font-size: 1.6rem;   /* or whatever looks right */
-    }
-    .saicf-close-chat-widget-icon:hover {
-      transform: scale(1.05);
     }
     .saicf-chat-body-wrapper {
       position: relative;
@@ -1026,7 +985,7 @@ async function initializeChatWidget() {
       padding-right: 15px;
       color: white;
       border: none;
-      border-radius: calc(10px * var(--saicf-rk, 1));
+      border-radius: var(--saicf-button-radius);
       cursor: pointer;
       transition: background-color 0.4s ease, transform 0.2s ease;
       height: 44px;
@@ -1846,47 +1805,17 @@ async function initializeChatWidget() {
       cursor: not-allowed;
     }
 
-    /* ───────── Header actions: close "X" + three-dots menu ───────── */
-    .saicf-header-actions {
-      display: flex;
-      align-items: center;
-      gap: 16px;
-      position: relative; /* anchor menu below */
-    }
-
-    .saicf-ellipsis-btn {
-      position: relative;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      background: none;
-      border: none;
-      color: inherit;
-      padding: 0;
-      margin: 0;
-      cursor: pointer;
-      transition: transform .2s ease;
-    }
-    .saicf-ellipsis-btn:hover { transform: scale(1.05); }
-    /* 23.5 x 6.1px = the visible size the dots had before (28px box at
-       uniform scale); ratio follows the measured 432:112 glyph box */
-    .saicf-ellipsis-btn svg { width: 23.5px; height: 6.1px; display: block; }
-    .saicf-ellipsis-btn::after {
-      content: "";
-      position: absolute;
-      inset: -14px -8px;
-    }
-
+    /* Shared navigation icons and 44px targets live in chatHistoryStyle. */
     .saicf-menu {
       position: absolute;
-      top: calc(100% + 8px);
-      right: 0;
+      top: calc(100% + 10px);
+      right: 7px;
       min-width: 200px;
       background: #fff;
       color: #1f2937;
       border: 1px solid rgba(0,0,0,.08);
       box-shadow: 0 8px 24px rgba(0,0,0,.15);
-      border-radius: calc(10px * var(--saicf-rk, 1));
+      border-radius: var(--saicf-button-radius);
       padding: 6px;
       z-index: 2147483647; /* above header */
       opacity: 0;
@@ -1910,7 +1839,7 @@ async function initializeChatWidget() {
       background: transparent;
       font: inherit;
       color: inherit;
-      border-radius: calc(8px * var(--saicf-rk, 1));
+      border-radius: var(--saicf-item-radius);
       cursor: pointer;
       text-align: left;
     }
@@ -2008,10 +1937,6 @@ async function initializeChatWidget() {
         -webkit-overflow-scrolling: touch !important;
       }
 
-      /* Keep your existing mobile sizing for other bits */
-      .saicf-close-chat-widget-icon {
-        font-size: 22px;
-      }
       .saicf-chat-title {
         font-size: 18px;
       }
@@ -2045,7 +1970,7 @@ async function initializeChatWidget() {
       flex: 1;
       background: #fff;
       min-height: 0;
-      border-radius: 0 0 calc(16px * var(--saicf-rk, 1)) calc(16px * var(--saicf-rk, 1));
+      border-radius: 0 0 var(--saicf-window-radius) var(--saicf-window-radius);
     }
 
     .saicf-config-spinner {
@@ -2072,7 +1997,7 @@ async function initializeChatWidget() {
       text-align: center;
       background: #fff;
       overflow-y: auto;
-      border-radius: 0 0 calc(16px * var(--saicf-rk, 1)) calc(16px * var(--saicf-rk, 1));
+      border-radius: 0 0 var(--saicf-window-radius) var(--saicf-window-radius);
     }
 
     .saicf-pre-chat-header {
@@ -2676,7 +2601,8 @@ async function initializeChatWidget() {
   const preChatText = PRE_CHAT_TEXT[preChatLang];
   let requirePreChat = false;
   const PRE_CHAT_KEY = `saicf-prechat-completed-${botId}`;
-  let preChatCompleted = localStorage.getItem(PRE_CHAT_KEY) === '1';
+  let preChatCompleted = false;
+  try { preChatCompleted = localStorage.getItem(PRE_CHAT_KEY) === '1'; } catch { /* storage blocked */ }
   // A message the visitor wrote into the field next to the closed widget while the pre-chat form still has to be
   // filled in: sent once the form is done (setUpTeaser, submitPreChatForm).
   let teaserPendingMessage = null;
@@ -2858,10 +2784,7 @@ async function initializeChatWidget() {
   // The same setting rounds the open chat (Robert 2026-12-08): every corner of the window, header, bubbles, chips, input,
   // buttons and cards is its usual radius times --saicf-rk = setting / 50. So 50, the default, looks exactly as before,
   // and 0 is square everywhere (phones show the window full screen, without corners).
-  {
-    const rk = Number(widgetBorderRadius);
-    container.style.setProperty('--saicf-rk', String(Number.isFinite(rk) ? Math.min(50, Math.max(0, rk)) / 50 : 1));
-  }
+  container.style.setProperty('--saicf-rk', String(chatCornerFactor(widgetBorderRadius)));
   if (widgetSize != null) {
     chatWidgetIcon.style.height = `${widgetSize}px`;
     chatWidgetIcon.style.width = `${widgetSize}px`;
@@ -3213,33 +3136,25 @@ async function initializeChatWidget() {
     <div class="saicf-chat-header" style="background-color:${themeColor};">
       <div class="saicf-chat-header-title">
         <div class="saicf-logo-message-container">
+          <button type="button" class="saicf-h-back saicf-h-nav" hidden></button>
           ${logoHTML}
           <span class="saicf-chat-title" style="color:${headerFontColor};">${widgetHeaderText}</span>
         </div>
 
         <div class="saicf-header-actions" aria-label="Chat actions">
-          <!-- three dots -->
-          <button class="saicf-ellipsis-btn" aria-label="More actions" title="More">
-            <svg viewBox="8 200 432 112" fill="${headerFontColor}">
-              <path d="M120 256a56 56 0 1 1-112 0 56 56 0 1 1 112 0zm160 0a56 56 0 1 1-112 0 56 56 0 1 1 112 0zm160 0a56 56 0 1 1-112 0 56 56 0 1 1 112 0z"/>
-            </svg>
+          <button type="button" class="saicf-h-write saicf-h-nav" hidden></button>
+          <button type="button" class="saicf-ellipsis-btn saicf-h-nav" aria-label="More actions" title="More"
+                  aria-haspopup="menu" aria-expanded="false" style="color:${headerFontColor};">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="${chatIcons.more}"/></svg>
           </button>
-
-          <!-- close X (unchanged) -->
-          <button class="saicf-close-btn saicf-close-chat-widget-icon" aria-label="Close chat" style="color:${headerFontColor};">
-            <svg viewBox="56 152 264 264">
-              <path d="M310.6 361.4 233.3 284l77.3-77.3c12.5-12.5 12.5-32.8 0-45.3-12.5-12.5-32.8-12.5-45.3 0L188 238.7 110.7 161.4c-12.5-12.5-32.8-12.5-45.3 0-12.5 12.5-12.5 32.8 0 45.3l77.3 77.3-77.3 77.3c-12.5 12.5-12.5 32.8 0 45.3 12.5 12.5 32.8 12.5 45.3 0L188 327.3l77.3 77.3c12.5 12.5 32.8 12.5 45.3 0 12.5-12.5 12.5-32.8 0-45.3z"/>
-            </svg>
+          <button type="button" class="saicf-close-btn saicf-close-chat-widget-icon saicf-h-nav"
+                  aria-label="Close chat" style="color:${headerFontColor};">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="${chatIcons.close}"/></svg>
           </button>
 
           <!-- dropdown menu -->
           <div class="saicf-menu" role="menu" hidden>
-            <button class="saicf-menu-item saicf-menu-item--clear" role="menuitem">
-              <svg viewBox="0 0 448 512" fill="currentColor">
-                <path d="M135.2 17.7c2.9-10.7 12.7-17.7 23.8-17.7h129.9c11.1 0 20.9 7.1 23.8 17.7L328 32H432c8.8 0 16 7.2 16 16s-7.2 16-16 16H416 32 16C7.2 64 0 56.8 0 48S7.2 32 16 32H120l15.2-14.3zM64 96H384l-21.2 355.9c-1.5 25.1-22.3 44.1-47.4 44.1H132.6c-25.1 0-45.9-19-47.4-44.1L64 96z"/>
-              </svg>
-              Clear chat
-            </button>
+            <button class="saicf-menu-item saicf-menu-item--clear saicf-h-clear" role="menuitem"></button>
             ${liveSettings.show_request_button && agentAvailable ? `
             <button class="saicf-menu-item saicf-menu-item--agent" role="menuitem">
               <svg viewBox="0 0 512 512" fill="currentColor">
@@ -3307,6 +3222,7 @@ async function initializeChatWidget() {
 
   chatWindow.innerHTML = `
     ${headerHTML}
+    <div class="saicf-h-root" hidden></div>
     ${disclosureHTML}
     <div class="saicf-config-loading">
       <svg class="saicf-config-spinner" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="currentColor">
@@ -3490,6 +3406,7 @@ async function initializeChatWidget() {
     .saicf-chat-window {
       --saicf-status-rgb: ${statusAccentRgb};
     }
+    ${chatHistoryStyle}
     .saicf-config-spinner {
       color: ${themeColor};
     }
@@ -3693,7 +3610,6 @@ async function initializeChatWidget() {
   const ellipsisBtn    = chatWindow.querySelector('.saicf-ellipsis-btn');
   const actionsWrap    = chatWindow.querySelector('.saicf-header-actions');
   const menu           = chatWindow.querySelector('.saicf-menu');
-  const clearBtn       = chatWindow.querySelector('.saicf-menu-item--clear');
   const configLoading  = chatWindow.querySelector('.saicf-config-loading');
   const aiDisclosure   = chatWindow.querySelector('.saicf-ai-disclosure');
 
@@ -3986,7 +3902,8 @@ async function initializeChatWidget() {
       }
 
       preChatCompleted = true;
-      localStorage.setItem(PRE_CHAT_KEY, '1');
+      historyView?.render();
+      try { localStorage.setItem(PRE_CHAT_KEY, '1'); } catch { /* storage blocked */ }
 
       // Treat pre-chat submission as the start of a chat: kick off the
       // heartbeat so the backend creates the live session row and fires the
@@ -4059,6 +3976,7 @@ async function initializeChatWidget() {
 function toggleMenu(open) {
   const willOpen = typeof open === 'boolean' ? open : !menu.classList.contains('is-open');
   menu.classList.toggle('is-open', willOpen);
+  ellipsisBtn.setAttribute('aria-expanded', String(willOpen));
   if (willOpen) {
     menu.removeAttribute('aria-hidden');
     menu.removeAttribute('hidden');
@@ -4083,81 +4001,6 @@ function toggleMenu(open) {
     e.stopPropagation();
     toggleMenu();
   });
-
-  function doClearChat() {
-    // W17: Teardown live chat state for old session
-    // NB: this path sets liveSessionStatus directly and never goes through
-    // setLiveSessionStatusFn, so the game has to be torn down explicitly here.
-    gameCenter.teardown();
-    stopHeartbeat();
-    stopAgentPolling();
-    hideAgentTyping();
-    if (liveWs) { try { liveWs.close(); } catch(e) {} liveWs = null; }
-    wsConnected = false;
-    wsConnecting = false;
-    liveSessionStatus = 'active';
-    lastAgentMessageId = 0; // W5
-    agentRequestPending = false;
-    joinAckSent = false;
-    hideAgentBar();
-    if (visitorTypingTimer) { clearTimeout(visitorTypingTimer); visitorTypingTimer = null; }
-    visitorIsTyping = false;
-
-    // Reset the agent button text back to default
-    if (requestAgentBtn) {
-      const svgMarkup = requestAgentBtn.querySelector('svg')?.outerHTML || '';
-      requestAgentBtn.innerHTML = svgMarkup + ` ${liveSettings.request_button_text || 'Talk to a human'}`;
-      requestAgentBtn.classList.remove('is-disabled');
-    }
-    // Remove any waiting notice with cancel button
-    const waitingCancel = chatBody.querySelector('.saicf-cancel-request');
-    if (waitingCancel) waitingCancel.closest('.saicf-system-notice')?.remove();
-
-    // End old session in backend so it disappears from the portal.
-    // We deliberately use fetch({ keepalive, credentials: 'omit' }) instead
-    // of navigator.sendBeacon — sendBeacon always sends cookies, and the
-    // backend's CORS responds with Access-Control-Allow-Origin: *, which
-    // browsers reject for credentialed requests.
-    if (liveHeartbeatStarted) {
-      try {
-        const tok = getStoredSessionToken();
-        const payload = { session_id: sessionId, bot_id: botId };
-        if (tok) payload.session_token = tok;
-        fetch(`https://portal.ultimo-bots.com/api/live/disconnect?bot_id=${encodeURIComponent(botId)}`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload),
-          credentials: 'omit',
-          keepalive: true,
-        }).catch(() => { /* non-fatal */ });
-      } catch { /* non-fatal */ }
-    }
-
-    // The old session is gone — drop its token too so we don't accidentally
-    // replay it against the new session_id we're about to mint.
-    setStoredSessionToken(null);
-    wsAuthenticated = false;
-
-    // Old history first, new session id last: other tabs react to the id and
-    // must not find the old history under it.
-    convRemove(CONV_HISTORY_KEY);
-    convRemove(CONV_AGENT_MSG_KEY);
-    convRemove(CONV_RESUME_KEY);
-    sessionId = generateSessionId();
-    convSet(CONV_SESSION_KEY, sessionId);
-    clearPendingFiles();  // the files belonged to the old conversation
-
-    // W17: Don't restart heartbeat for new session — wait for first message
-    liveHeartbeatStarted = false;
-
-    clearChatBody();
-
-    if (Array.isArray(welcomeMessages) && welcomeMessages.length) {
-      welcomeMessages.forEach(msg => appendMessage(msg, 'bot', { skipSave: true }));
-    }
-
-    chatInput.focus();
-  }
 
   function clearChatBody() {
     chatBody.innerHTML = '';
@@ -4185,35 +4028,6 @@ function toggleMenu(open) {
     }
     resetStreamingBotMessage();
   }
-
-  clearBtn.addEventListener('click', (e) => {
-    e.preventDefault();
-    toggleMenu(false);
-
-    // Show inline confirm if agent is connected or requested
-    if (liveSessionStatus === 'agent_joined' || liveSessionStatus === 'agent_requested') {
-      const overlay = document.createElement('div');
-      overlay.className = 'saicf-confirm-overlay';
-      overlay.innerHTML = `
-        <div class="saicf-confirm-box">
-          <p>This will disconnect the live agent. Clear chat?</p>
-          <div class="saicf-confirm-actions">
-            <button class="saicf-confirm-cancel">Cancel</button>
-            <button class="saicf-confirm-ok">Clear</button>
-          </div>
-        </div>
-      `;
-      overlay.querySelector('.saicf-confirm-cancel').addEventListener('click', () => overlay.remove());
-      overlay.querySelector('.saicf-confirm-ok').addEventListener('click', () => {
-        overlay.remove();
-        doClearChat();
-      });
-      chatWindow.appendChild(overlay);
-      return;
-    }
-
-    doClearChat();
-  });
 
   const _origCloseChat = closeChat;
   closeChat = function () {
@@ -4472,6 +4286,7 @@ function toggleMenu(open) {
 
   function setBusy(b) {
     isBusy = b;
+    historyView?.render();
 
     chatInput.disabled = b;
     sendMessageBtn.disabled = b;
@@ -4689,15 +4504,8 @@ function toggleMenu(open) {
   }
 
   // ── Conversation storage, shared by every tab of the site ──
-  // Session id, live token, chat history and the last agent message id live in
-  // localStorage: a link opened in a new tab continues the chat instead of
-  // starting a new session (and a second "new chat" notification). A
-  // conversation ends 30 minutes after its last activity (a message, or a
-  // heartbeat of any open tab), unless the team replied to it since: then it
-  // continues on the visitor's next visit, for up to 30 days. With localStorage
-  // blocked it stays per tab.
-  const CONV_IDLE_MS = 30 * 60 * 1000;
-  const CONV_FOLLOWUP_MS = 30 * 24 * 60 * 60 * 1000;
+  // One live conversation across tabs. Inactive conversations are kept separately
+  // for the browser's 30-day history (mirrored by the hosted chat).
   const CONV_SESSION_KEY = `sessionId-${botId}`;
   const CONV_HISTORY_KEY = `chat-history-${botId}`;
   const CONV_TOKEN_KEY = `ultimo_live_session_token-${botId}`;
@@ -4705,7 +4513,6 @@ function toggleMenu(open) {
   const CONV_ACTIVE_KEY = `ultimo_conv_active-${botId}`;
   // Proves on a later visit that this browser owns the chat (see /api/live/resume).
   const CONV_RESUME_KEY = `ultimo_live_resume-${botId}`;
-  let convResumeOnly = false; // back after a break: continue only if the team replied
   let convShared = false; // true when the tabs share localStorage
   const convStore = (() => {
     try {
@@ -4713,7 +4520,9 @@ function toggleMenu(open) {
       localStorage.removeItem(`${CONV_ACTIVE_KEY}-probe`);
       convShared = true;
       return localStorage;
-    } catch { return sessionStorage; }
+    } catch {
+      try { return sessionStorage; } catch { return pageStorage(); }
+    }
   })();
   function convGet(key) {
     try { return convStore.getItem(key); } catch { return null; }
@@ -4729,14 +4538,6 @@ function toggleMenu(open) {
   }
   (function startConversationStorage() {
     if (!convShared) return;
-    const idle = Date.now() - (Number(convGet(CONV_ACTIVE_KEY)) || 0);
-    if (idle > CONV_IDLE_MS) {
-      if (idle <= CONV_FOLLOWUP_MS && convGet(CONV_RESUME_KEY) && convGet(CONV_HISTORY_KEY)) {
-        convResumeOnly = true; // decided by resumeConversation() once the widget is up
-      } else {
-        [CONV_SESSION_KEY, CONV_HISTORY_KEY, CONV_TOKEN_KEY, CONV_AGENT_MSG_KEY, CONV_RESUME_KEY].forEach(convRemove);
-      }
-    }
     // A tab that ran the previous widget (sessionStorage only) keeps its chat,
     // once: the old keys are removed, so a cleared or expired conversation can
     // never come back from them.
@@ -4751,9 +4552,19 @@ function toggleMenu(open) {
     } catch { /* sessionStorage blocked */ }
   })();
 
-  let sessionId = convGet(CONV_SESSION_KEY) || generateSessionId();
-  convSet(CONV_SESSION_KEY, sessionId);
-  let widgetOpenedOnce = popUpSeen;
+  const archive = createChatArchive({
+    botId, keys: { session: CONV_SESSION_KEY, history: CONV_HISTORY_KEY, active: CONV_ACTIVE_KEY,
+      token: CONV_TOKEN_KEY, agentMsg: CONV_AGENT_MSG_KEY, resume: CONV_RESUME_KEY },
+    get: convGet, set: convSet, remove: convRemove, generateId: generateSessionId,
+    api: 'https://portal.ultimo-bots.com/api/',
+  });
+  let showHistoryOnOpen = archive.begin();
+  let sessionId = archive.selected() || generateSessionId();
+  let widgetOpenedOnce = popUpSeen || showHistoryOnOpen;
+  let historyView = null;
+  let cancelAnswer = null;
+  let answerStream = null;
+  const sameConversation = id => id === sessionId && (!archive.selected() || archive.selected() === id);
   let streamingBotRow = null;
   let streamingBotBubble = null;
 
@@ -4790,7 +4601,7 @@ function toggleMenu(open) {
   // Drop all live state so the next user action re-bootstraps with a fresh
   // session_id + token. Called on 401 from any token-protected endpoint.
   function resetLiveSessionForAuthFailure() {
-    // Same reason as doClearChat: liveSessionStatus is assigned directly below,
+    // As when switching chats, liveSessionStatus is assigned directly below,
     // bypassing setLiveSessionStatusFn and its teardown.
     gameCenter.teardown();
     setStoredSessionToken(null);
@@ -4883,7 +4694,7 @@ function toggleMenu(open) {
     });
 
     ws.addEventListener('message', (ev) => {
-      if (liveWs !== ws) return;
+      if (liveWs !== ws || !sameConversation(sessionId)) return;
       let event;
       try { event = JSON.parse(ev.data); } catch { return; }
 
@@ -4946,11 +4757,7 @@ function toggleMenu(open) {
           // If the chat window is currently minimized/closed, surface an
           // unread badge on the icon and an attention pop-up so the visitor
           // doesn't miss the agent's reply.
-          if (!chatWindow.classList.contains('show')) {
-            unreadAgentCount += 1;
-            updateUnreadBadge();
-            showAgentMessagePopUp(event.content);
-          }
+          agentReplyArrived(event.content);
           break;
         }
         case 'live_agent_joined': {
@@ -5090,6 +4897,7 @@ function toggleMenu(open) {
 
   // Task 3: Message acknowledgment — WS first, HTTP fallback
   function sendMessageAck(messageIds) {
+    const id = sessionId;
     const sent = wsSend({ type: 'message_ack', session_id: sessionId, message_ids: messageIds });
     if (!sent) {
       // HTTP fallback when WS is closed
@@ -5101,7 +4909,7 @@ function toggleMenu(open) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
       }).then((res) => {
-        if (res && res.status === 401) resetLiveSessionForAuthFailure();
+        if (sameConversation(id) && res && res.status === 401) resetLiveSessionForAuthFailure();
       }).catch(() => { /* best-effort */ });
     }
   }
@@ -5287,6 +5095,7 @@ function toggleMenu(open) {
   }
   if (requestAgentBtn) {
     requestAgentBtn.addEventListener('click', async (e) => {
+      let requested = sessionId;
       e.preventDefault();
       toggleMenu(false);
       // If an agent is currently joined, this button acts as "Disconnect Agent".
@@ -5303,6 +5112,7 @@ function toggleMenu(open) {
         const availRes = await fetch(`https://portal.ultimo-bots.com/api/live/agent_available/${botId}`);
         if (availRes.ok) {
           const availData = await availRes.json();
+          if (!sameConversation(requested)) return;
           if (!availData.available) {
             appendSystemNotice('No agent available. Please use the AI assistant.');
             requestAgentBtn.classList.remove('is-disabled');
@@ -5311,9 +5121,11 @@ function toggleMenu(open) {
           }
         }
         // Ensure a live session exists before requesting an agent
+        if (!sameConversation(requested)) return;
         if (!liveHeartbeatStarted) {
           liveHeartbeatStarted = true;
           await sendHeartbeat();
+          if (!sameConversation(requested)) return;
           startHeartbeat();
         }
         let res = await fetch(`https://portal.ultimo-bots.com/api/live/request_agent?bot_id=${encodeURIComponent(botId)}`, {
@@ -5329,6 +5141,7 @@ function toggleMenu(open) {
         // tab's beforeunload disconnected it), regenerate a fresh session
         // and retry once. Also clear the stale token so the next heartbeat
         // mints a fresh one bound to the new session_id.
+        if (!sameConversation(requested)) return;
         if (res.status === 400 || res.status === 401) {
           setStoredSessionToken(null);
           // The old session's ids go with it, so the new one gets its own resume secret.
@@ -5336,8 +5149,10 @@ function toggleMenu(open) {
           convRemove(CONV_RESUME_KEY);
           lastAgentMessageId = 0;
           sessionId = generateSessionId();
+          requested = sessionId;
           convSet(CONV_SESSION_KEY, sessionId);
           try { await sendHeartbeat(); } catch { /* non-fatal */ }
+          if (!sameConversation(requested)) return;
           res = await fetch(`https://portal.ultimo-bots.com/api/live/request_agent?bot_id=${encodeURIComponent(botId)}`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -5348,6 +5163,7 @@ function toggleMenu(open) {
             }),
           });
         }
+        if (!sameConversation(requested)) return;
         if (res.ok) {
           showWaitingForAgentNotice();
         } else {
@@ -5355,6 +5171,7 @@ function toggleMenu(open) {
           agentRequestPending = false;
         }
       } catch (err) {
+        if (!sameConversation(requested)) return;
         console.error('Request agent failed:', err);
         requestAgentBtn.classList.remove('is-disabled');
         agentRequestPending = false;
@@ -5392,6 +5209,7 @@ function toggleMenu(open) {
     const waitingNotice = appendSystemNotice('You requested a live agent. Please wait', {
       waiting: true,
       onCancel: async (notice) => {
+        const requested = sessionId;
         try {
           const tok = getStoredSessionToken();
           const cancelBody = { session_id: sessionId };
@@ -5401,10 +5219,11 @@ function toggleMenu(open) {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(cancelBody),
           });
-          if (cancelRes && cancelRes.status === 401) {
+          if (sameConversation(requested) && cancelRes && cancelRes.status === 401) {
             resetLiveSessionForAuthFailure();
           }
         } catch {}
+        if (!sameConversation(requested)) return;
         notice.remove();
         gameCenter.teardown();
         liveSessionStatus = 'active';
@@ -5455,6 +5274,7 @@ function toggleMenu(open) {
       </div>
     `;
     overlay.querySelector('.saicf-confirm-cancel').addEventListener('click', () => overlay.remove());
+    const requested = sessionId;
     overlay.querySelector('.saicf-confirm-ok').addEventListener('click', async () => {
       overlay.remove();
       try {
@@ -5466,14 +5286,14 @@ function toggleMenu(open) {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(cancelBody),
         });
-        if (cancelRes && cancelRes.status === 401) {
+        if (sameConversation(requested) && cancelRes && cancelRes.status === 401) {
           resetLiveSessionForAuthFailure();
         }
       } catch { /* non-fatal — WS event will still arrive once backend processes */ }
       // Optimistic local transition. If the backend WS `live_agent_left`
       // event arrives afterwards, setLiveSessionStatusFn is a no-op (state
       // already 'active').
-      if (liveSessionStatus === 'agent_joined') {
+      if (sameConversation(requested) && liveSessionStatus === 'agent_joined') {
         setLiveSessionStatusFn('active');
       }
     });
@@ -5777,6 +5597,8 @@ function toggleMenu(open) {
   }
 
   async function sendHeartbeat() {
+    const requested = sessionId;
+    if (!sameConversation(requested)) return;
     try {
       const storedToken = getStoredSessionToken();
       const body = {
@@ -5795,11 +5617,12 @@ function toggleMenu(open) {
       });
       // W6: 401 → drop local state and let the widget re-bootstrap.
       if (res.status === 401) {
-        resetLiveSessionForAuthFailure();
+        if (sameConversation(requested)) resetLiveSessionForAuthFailure();
         return;
       }
       if (res.ok) {
         const data = await res.json();
+        if (!sameConversation(requested)) return archive.lateHeartbeat(requested, data);
         // W6: persist the server-minted session_token on first receipt.
         if (data && data.session_token) {
           setStoredSessionToken(data.session_token);
@@ -5824,6 +5647,7 @@ function toggleMenu(open) {
 
   // ── Live chat: Agent message polling ──
   async function startAgentPolling(connectWs = true) {
+    const requested = sessionId;
     if (agentPollInterval) return;
 
     // Connect WS immediately so real-time events arrive ASAP
@@ -5839,12 +5663,14 @@ function toggleMenu(open) {
         const seedUrl = `https://portal.ultimo-bots.com/api/live/messages/${sessionId}?after_id=0&bot_id=${encodeURIComponent(botId)}` +
           (tok ? `&session_token=${encodeURIComponent(tok)}` : '');
         const seedRes = await fetch(seedUrl);
+        if (!sameConversation(requested)) return;
         if (seedRes.status === 401) {
           resetLiveSessionForAuthFailure();
           return;
         }
         if (seedRes.ok) {
           const seedData = await seedRes.json();
+          if (!sameConversation(requested)) return;
           const msgs = seedData.messages || [];
           if (msgs.length > 0) {
             noteAgentMessageId(msgs[msgs.length - 1].id || 0);
@@ -5860,6 +5686,7 @@ function toggleMenu(open) {
     // Guard again — seed await may have allowed another caller to start polling
     if (agentPollInterval) return;
 
+    if (!sameConversation(requested)) return;
     pollAgentMessages(); // fire immediately
     agentPollInterval = setInterval(pollAgentMessages, currentPollInterval());
   }
@@ -5872,17 +5699,20 @@ function toggleMenu(open) {
   }
 
   async function pollAgentMessages() {
+    const requested = sessionId;
     try {
       const tok = getStoredSessionToken();
       const url = `https://portal.ultimo-bots.com/api/live/messages/${sessionId}?after_id=${lastAgentMessageId}&bot_id=${encodeURIComponent(botId)}` +
         (tok ? `&session_token=${encodeURIComponent(tok)}` : '');
       const res = await fetch(url);
+      if (!sameConversation(requested)) return;
       if (res.status === 401) {
         resetLiveSessionForAuthFailure();
         return;
       }
       if (!res.ok) return;
       const data = await res.json();
+      if (!sameConversation(requested)) return;
 
       if (data.agent_display_name) currentAgentDisplayName = data.agent_display_name;
       if (data.status === 'agent_joined' || data.status === 'active') {
@@ -5900,6 +5730,7 @@ function toggleMenu(open) {
         noteAgentMessageId(msg.id);
         if (msg.type === 'agent' && msg.content) {
           appendMessage(msg.content, 'agent');
+          agentReplyArrived(msg.content);
         }
       }
     } catch (err) {
@@ -5907,82 +5738,49 @@ function toggleMenu(open) {
     }
   }
 
-  // Start heartbeat on reload only if user already has an active conversation.
-  // Heartbeat drives session creation in the portal and is what powers the
-  // "new visitor" / "new message" notifications — it must run regardless of
-  // whether any agent is currently online — we always want to track sessions.
-  if (!convResumeOnly && convGet(CONV_HISTORY_KEY)) {
+  if (convGet(CONV_HISTORY_KEY)) {
+    // Populate the DOM before the first WS event can arrive.
     liveHeartbeatStarted = true;
-    // Eagerly restore chat history BEFORE opening the WS. Otherwise the
-    // backend's `widget_init_ack` (session_status='agent_joined') can arrive
-    // while chatBody is still empty and the agent-joined transition in
-    // setLiveSessionStatusFn would inject welcome messages on top of an
-    // empty body — which then blocks a later loadChatHistory() call because
-    // the "is chatBody empty?" guard no longer matches.
-    loadChatHistory().catch(() => { /* non-fatal */ });
+    loadChatHistory().catch(() => {});
     startHeartbeat();
-  }
-  if (convResumeOnly) {
-    // Back after more than 30 minutes: the old chat continues only if the team
-    // has replied since; otherwise this visit starts a new one.
-    resumeConversation(true);
-  } else if (liveHeartbeatStarted) {
-    // Replies the team wrote while every tab of the site was closed.
-    resumeConversation(false);
+    resumeConversation();
   }
 
-  // ── Replies written while the visitor was away ──
-  // The team can answer an ended chat for 30 days. The widget fetches those
-  // replies with the conversation's resume secret and shows them like any agent
-  // message, with the unread badge and pop-up while the chat is closed.
-  async function resumeConversation(afterBreak) {
-    const secret = convGet(CONV_RESUME_KEY);
-    let replies = [];
-    if (secret) {
-      try {
-        const res = await fetch(`https://portal.ultimo-bots.com/api/live/resume?bot_id=${encodeURIComponent(botId)}`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ session_id: sessionId, bot_id: botId, resume_secret: secret, after_id: lastAgentMessageId }),
-        });
-        if (res.ok) {
-          const data = await res.json();
-          if (data.session_token) setStoredSessionToken(data.session_token);
-          replies = (data.messages || []).filter((m) => m.id > lastAgentMessageId && m.content);
-        } else if (res.status === 401 || res.status === 410) {
-          convRemove(CONV_RESUME_KEY);
-        }
-      } catch { /* offline: the next visit tries again */ }
-    }
-    if (afterBreak) {
-      if (!replies.length) {
-        startNewConversation();
-        return;
-      }
-      liveHeartbeatStarted = true;
-      loadChatHistory().catch(() => { /* non-fatal */ });
-      startHeartbeat();
-    }
-    if (!replies.length) return;
-    replies.forEach((m) => {
-      if (m.id <= lastAgentMessageId) return;
-      noteAgentMessageId(m.id);
-      appendMessage(m.content, 'agent');
-    });
-    sendMessageAck(replies.map((m) => m.id));
-    if (!chatWindow.classList.contains('show')) {
-      unreadAgentCount += replies.length;
+  function agentReplyArrived(content, count = 1) {
+    const open = chatWindow.classList.contains('show');
+    const read = open && !historyView?.visible();
+    archive.incoming(currentAgentDisplayName || liveSettings.agent_display_name, read, count);
+    if (!read) {
+      unreadAgentCount = archive.metadata().unread || 0;
       updateUnreadBadge();
-      showAgentMessagePopUp(replies[replies.length - 1].content);
+      if (!open) showAgentMessagePopUp(content);
     }
   }
-
-  // After a break with no reply from the team, this visit starts a new chat.
-  function startNewConversation() {
-    [CONV_HISTORY_KEY, CONV_TOKEN_KEY, CONV_AGENT_MSG_KEY, CONV_RESUME_KEY].forEach(convRemove);
-    lastAgentMessageId = 0;
-    sessionId = generateSessionId();
-    convSet(CONV_SESSION_KEY, sessionId);
+  async function resumeConversation() {
+    const id = sessionId;
+    const secret = convGet(CONV_RESUME_KEY);
+    if (!secret) return;
+    try {
+      const res = await fetch('https://portal.ultimo-bots.com/api/live/resume?bot_id=' + encodeURIComponent(botId), {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ session_id: id, bot_id: botId, resume_secret: secret, after_id: lastAgentMessageId }),
+      });
+      if (!sameConversation(id)) return;
+      if (res.status === 401 || res.status === 410) convRemove(CONV_RESUME_KEY);
+      if (!res.ok) return;
+      const data = await res.json();
+      if (!sameConversation(id)) return;
+      if (data.session_token) setStoredSessionToken(data.session_token);
+      if (data.agent_display_name) currentAgentDisplayName = data.agent_display_name;
+      const replies = (data.messages || []).filter(m => m.id > lastAgentMessageId && m.content);
+      if (!replies.length) return;
+      for (const m of replies) {
+        noteAgentMessageId(m.id);
+        appendMessage(m.content, 'agent');
+      }
+      sendMessageAck(replies.map(m => m.id));
+      agentReplyArrived(replies[replies.length - 1].content, replies.length);
+    } catch { /* Keep the cursor and retry on a later visit. */ }
   }
 
   // ── Other tabs of this site ──
@@ -6004,6 +5802,19 @@ function toggleMenu(open) {
     if (liveSessionStatus === 'agent_requested') showWaitingForAgentNotice();
   }
   function adoptConversation(newSessionId) {
+    cancelAnswer?.();
+    voiceCancel();
+    if (visitorTypingTimer) { clearTimeout(visitorTypingTimer); visitorTypingTimer = null; }
+    clearPendingFiles();
+    chatWindow.querySelectorAll('.saicf-confirm-overlay').forEach(el => el.remove());
+    chatInput.value = '';
+    resizeTextarea(chatInput);
+    teaserPendingMessage = null;
+    stopTitleFlash();
+    historySyncPending = false;
+    if (historySyncTimer) { clearTimeout(historySyncTimer); historySyncTimer = null; }
+    wsAuthFailStreak = 0;
+    arrivalAnnouncedAt = 0;
     gameCenter.teardown();
     stopHeartbeat();
     stopAgentPolling();
@@ -6027,6 +5838,10 @@ function toggleMenu(open) {
       requestAgentBtn.classList.remove('is-disabled');
     }
     sessionId = newSessionId;
+    showHistoryOnOpen = false;
+    unreadAgentCount = archive.metadata().unread || 0;
+    updateUnreadBadge();
+    historyView?.render();
     lastAgentMessageId = Number(convGet(CONV_AGENT_MSG_KEY)) || 0;
     liveHeartbeatStarted = false;
     renderStoredConversation();
@@ -6064,6 +5879,7 @@ function toggleMenu(open) {
   }
   window.addEventListener('storage', (event) => {
     if (!convShared || event.storageArea !== convStore) return;
+    archive.storageEvent(event.key);
     if (event.key !== CONV_SESSION_KEY && event.key !== CONV_HISTORY_KEY) return;
     syncConversationFromOtherTab();
   });
@@ -6145,6 +5961,7 @@ function toggleMenu(open) {
       closeChat();
       return;
     }
+    if ((showHistoryOnOpen && archive.list().length) || archive.archivedUnread()) historyView.show();
     await openChatWindow();
   });
 
@@ -6177,7 +5994,8 @@ function toggleMenu(open) {
     widgetOpenedOnce = true;
     markPopUpSeen();
     hidePopUp();
-    clearUnreadAgentMessages();
+    if (!historyView.visible()) clearUnreadAgentMessages();
+    else { welcomeUnread = 0; updateUnreadBadge(); }
     // Ensure the newest message (e.g. an agent reply that arrived while the
     // widget was minimized) is visible on first view.
     requestAnimationFrame(() => scrollToBottom());
@@ -6735,6 +6553,10 @@ function toggleMenu(open) {
       sendBtn.classList.remove('ready');
       input.blur();
       collapse();
+      // An explicit question in the launcher belongs to the fresh composer,
+      // never to an arbitrary previous thread.
+      historyView.hide();
+      showHistoryOnOpen = false;
       if (requirePreChat && !preChatCompleted) {
         // the chat opens on the form; the message is sent once the form is done (submitPreChatForm)
         teaserPendingMessage = message;
@@ -6853,7 +6675,7 @@ function toggleMenu(open) {
       if (unreadAgentCount > 0) sessionStorage.setItem(UNREAD_KEY, String(unreadAgentCount));
       else sessionStorage.removeItem(UNREAD_KEY);
     } catch (_e) { /* storage blocked */ }
-    const total = unreadAgentCount + welcomeUnread;
+    const total = unreadAgentCount + welcomeUnread + archive.archivedUnread();
     if (total > 0) {
       unreadText = total > 9 ? '9+' : String(total);
       const wasHidden = unreadBadge.classList.contains('hidden');
@@ -6916,6 +6738,7 @@ function toggleMenu(open) {
   }
 
   function clearUnreadAgentMessages() {
+    archive.read();
     unreadAgentCount = 0;
     welcomeUnread = 0;
     updateUnreadBadge();
@@ -6931,7 +6754,26 @@ function toggleMenu(open) {
     setTimeout(showPopUpSequentially, popUpDelaySeconds * 1000);
   }
   // replies that arrived on an earlier page of this visit and were not read yet
-  if (unreadAgentCount > 0) setTimeout(() => { if (!chatWindow.classList.contains('show')) updateUnreadBadge(); else clearUnreadAgentMessages(); }, 400);
+  historyView = mountChatHistory(chatWindow.querySelector('.saicf-h-root'), {
+    archive, color: themeColor, foreground: headerFontColor, onClose: closeChat,
+    allowed: () => !requirePreChat || preChatCompleted,
+    busy: () => isBusy, persistent: convShared,
+    onShow: () => { toggleMenu(false); voiceCancel(); chatInput.blur(); },
+    onChange: () => {
+      unreadAgentCount = archive.metadata().unread || 0;
+      updateUnreadBadge();
+    },
+    onSelect: (id, ack) => {
+      showHistoryOnOpen = false;
+      if (id !== sessionId) adoptConversation(id);
+      if (ack.length) sendMessageAck(ack);
+      clearUnreadAgentMessages();
+      requestAnimationFrame(() => scrollToBottomHard());
+    },
+  });
+  unreadAgentCount = archive.metadata().unread || (showHistoryOnOpen ? 0 : unreadAgentCount);
+  if (unreadAgentCount || archive.archivedUnread()) updateUnreadBadge();
+  archive.refresh();
 
   function forceReflow(element) {
     void element.offsetHeight;
@@ -6951,7 +6793,9 @@ function toggleMenu(open) {
     // keyboard is open, the closing resize event is ignored (no .show)
     // and a stale shrunken height would stick until the next reopen.
     clearViewportFit();
-    setTimeout(() => chatWindow.classList.add('hidden'), 300);
+    setTimeout(() => {
+      if (!chatWindow.classList.contains('show')) chatWindow.classList.add('hidden');
+    }, 300);
   }
 
   function generateSessionId() {
@@ -6988,6 +6832,7 @@ function toggleMenu(open) {
   async function sendMessage() {
     if (isBusy) return;
 
+    if (!sameConversation(sessionId)) { syncConversationFromOtherTab(); return; }
     const message = chatInput.value.trim();
     // files waiting above the field (chat_attachments): sent with the message, also without words
     if (filesOn && pendingFiles.some((f) => f.status === 'uploading')) return;
@@ -7090,6 +6935,7 @@ function toggleMenu(open) {
       `&session_id=${sessionId}&bot_id=${botId}&language=english${fileParam}${pageContextParams()}`;
 
     const finish = () => {
+      cancelAnswer = null;
       setLoading(false);
       setBusy(false);
       stopReveal();
@@ -7121,6 +6967,16 @@ function toggleMenu(open) {
 
     return new Promise((resolve) => {
       const es = new EventSource(url);
+      answerStream = es;
+      cancelAnswer = () => {
+        es.close();
+        stopReveal();
+        statusTimelineRemove();
+        isStreamingState = false;
+        setBusy(false);
+        cancelAnswer = null;
+        resolve();
+      };
       let firstChunk = true;
       let hasError = false;
       let finalized = false;
@@ -7142,8 +6998,7 @@ function toggleMenu(open) {
         // An AI answer that arrives while the chat is closed counts as unread: the launcher badge goes up by one
         // (no preview card; cards are for messages from the team).
         if ((currentBotMessage || currentBotProducts) && !chatWindow.classList.contains('show')) {
-          unreadAgentCount += 1;
-          updateUnreadBadge();
+          archive.incoming(null, false);
         }
         finish();
         resolve();
@@ -7203,6 +7058,7 @@ function toggleMenu(open) {
           // first characters. One element owns the stage at a time — the
           // no-flicker contract from the portal chat modal.
           statusTimelineCollapse(() => {
+            if (!cancelAnswer || es !== answerStream) return;
             displayedLen = Math.min(2, currentBotMessage.length);
             updateStreamingBotMessage(currentBotMessage.slice(0, displayedLen));
             if (currentBotProducts) attachProductsToStreamingRow(currentBotProducts);
@@ -8309,6 +8165,7 @@ function toggleMenu(open) {
   }
 
   function saveChatHistory() {
+    if (!sameConversation(sessionId)) return;
     // Walk chatBody in document order so message rows AND system notices
     // (e.g. "<agent> has joined the chat.") are saved in the same sequence
     // they were rendered. Without saving notices, a widget reload would
@@ -8346,6 +8203,7 @@ function toggleMenu(open) {
     try {
       convStore.setItem(CONV_HISTORY_KEY, JSON.stringify(items));
       convTouch();
+      archive.changed();
     } catch (err) {
       // Quota/serialisation failure must never break the send flow — the live
       // DOM is correct either way; only reload-persistence degrades.
