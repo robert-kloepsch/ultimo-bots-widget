@@ -6198,8 +6198,8 @@ function toggleMenu(open) {
   // A click into it hides the launcher and the field grows into the launcher's place; the questions show as cards
   // above it. A card, or a typed message with Enter / the arrow, opens the chat and sends it like a message typed in
   // the chat (with the pre-chat form on, the message waits for the form). Leaving the field empty (Esc, a click
-  // elsewhere, the X above the top card) shrinks it back and the launcher returns. Hovering over the small field
-  // shows the same X above it. There it hides the field until the page reloads.
+  // elsewhere, the X above the top card) shrinks it back and the launcher returns. The X above the small field
+  // shows on hover, or permanently on devices without hover. It hides the field until the page reloads.
   // With the field on, the attention setting (pop_up_messages) no longer
   // pops the welcome messages up: after the delay the launcher gets the red unread badge instead (showWelcomeBadge,
   // from showPopUpSequentially; Robert 2026-12-08). Real messages from the team still show as cards, above the row of
@@ -6412,7 +6412,7 @@ function toggleMenu(open) {
       .saicf-teaser.expanded .saicf-teaser-zone { width: 100%; }
       .saicf-teaser.open:hover .saicf-teaser-zone { pointer-events: auto; }
       .saicf-teaser-cards, .saicf-teaser-field { position: relative; z-index: 1; }
-      /* 8 px above the field on hover, or above the top card while the questions are open. */
+      /* Keep the visible X 8 px above the field or the top card, independent of the button's hit area. */
       .saicf-teaser-hide {
         position: absolute;
         bottom: calc(100% + 8px);
@@ -6423,31 +6423,59 @@ function toggleMenu(open) {
         margin: 0;
         padding: 0;
         border: 0;
-        border-radius: calc(var(--saicf-teaser-r, 50) * .24px);
+        border-radius: 0;
         display: flex;
         align-items: center;
         justify-content: center;
-        background: rgb(240, 240, 240);
+        background: transparent;
         color: rgb(110, 110, 110);
         cursor: pointer;
         opacity: 0;
         visibility: hidden;
         pointer-events: auto;
-        transition: background-color .15s ease;
       }
-      .saicf-teaser.open .saicf-teaser-hide { animation: saicf-teaser-x-up .22s ease-out .06s both; }
+      /* Animate only the icon so a quick tap on the bottom edge cannot land on the rising first card. */
+      .saicf-teaser.open .saicf-teaser-hide svg { animation: saicf-teaser-x-up .22s ease-out .06s both; }
       @keyframes saicf-teaser-x-up { from { transform: translateY(8px); } to { transform: none; } }
       .saicf-teaser.align-left .saicf-teaser-hide { left: auto; right: 0; }
-      .saicf-teaser-hide svg { width: 12px; height: 12px; display: block; flex: none; }
-      .saicf-teaser-hide:hover { background: rgb(227, 227, 227); color: #111; }
+      .saicf-teaser-hide svg {
+        display: block;
+        flex: none;
+        width: 24px;
+        height: 24px;
+        padding: 6px;
+        border-radius: calc(var(--saicf-teaser-r, 50) * .24px);
+        background: rgb(240, 240, 240);
+        transition: background-color .15s ease;
+      }
       .saicf-teaser.open .saicf-teaser-hide {
         opacity: 1;
         visibility: visible;
-        transition: opacity 80ms linear 0s, visibility 0s linear 0s, background-color .15s ease;
+        transition: opacity 80ms linear;
       }
       @media (hover: hover) {
+        .saicf-teaser-hide:hover { color: #111; }
+        .saicf-teaser-hide:hover svg { background: rgb(227, 227, 227); }
         .saicf-teaser:not(.expanded):hover .saicf-teaser-zone { pointer-events: auto; }
         .saicf-teaser:not(.expanded):hover .saicf-teaser-hide { opacity: 1; visibility: visible; }
+      }
+      @media (hover: none) {
+        /* Leave 4px between targets so touch adjustment cannot redirect an edge tap to the first question. */
+        .saicf-teaser-hide {
+          opacity: 1;
+          visibility: visible;
+          width: 44px;
+          height: 44px;
+          bottom: calc(100% + 4px);
+          margin: 0 -10px;
+          padding: 16px 10px 4px;
+        }
+      }
+      @media (hover: none) and (min-width: 320px) {
+        /* Fit the 44px button between the centred field and a team reply, splitting the usual 8px gap. */
+        .saicf-pop-up-container.with-field:has(~ .saicf-teaser:not(.waiting, .hidden)) {
+          margin-bottom: calc(44px + (60px - var(--widget-size)) / 2);
+        }
       }
       /* A soft shade behind field and cards while the questions are open, so white cards read on a white page.
          Desktop: a glow from the launcher's corner; phones: rising from the bottom edge. A tap on it closes the
@@ -6488,7 +6516,7 @@ function toggleMenu(open) {
       }
       @media (max-width: 319px) { .saicf-teaser { display: none !important; } }
       @media (prefers-reduced-motion: reduce) {
-        .saicf-teaser, .saicf-teaser-card, .saicf-teaser.open .saicf-teaser-hide { animation: none; }
+        .saicf-teaser, .saicf-teaser-card, .saicf-teaser.open .saicf-teaser-hide svg { animation: none; }
         .saicf-teaser-field, .saicf-teaser-zone, .saicf-chat-widget-icon, .saicf-teaser-scrim { transition: none; }
       }
     `;
@@ -6689,8 +6717,9 @@ function toggleMenu(open) {
     hideBtn.addEventListener('click', (e) => {
       e.preventDefault();
       e.stopPropagation();
-      if (isOpen()) {
-        input.blur();
+      const closingQuestions = teaser.classList.contains('open');
+      input.blur();
+      if (closingQuestions) {
         rest();
       } else {
         dismissed = true;
