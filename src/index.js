@@ -460,6 +460,10 @@ async function initializeChatWidget() {
     // that hides the widget on purpose (`#chat-widget-container { display:
     // none !important }`) must keep winning over us.
     display: 'block',
+    // WP Rocket adds content-visibility:auto to this empty host. That makes
+    // its 0 x 0 box the containing block for the fixed launcher and chat,
+    // placing them outside the viewport. Keep them relative to the viewport.
+    contentVisibility: 'visible',
     position: 'fixed',
     top: '0',
     left: '0',

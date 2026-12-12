@@ -35,9 +35,9 @@ renders a floating bubble + chat window inside a **Shadow DOM** on one host `<di
 
 ## Stack (`main`)
 
-- **Vanilla JS**, one file [`src/index.js`](src/index.js) (7,112 lines) plus [`src/games/`](src/games/).
-- **webpack 5**, `mode: 'production'` ([`webpack.config.js:19`](webpack.config.js)), `clean: true`. Output
-  `dist/bundle.js` is minified, ~241 KB (246,533 bytes), no source map.
+- **Vanilla JS** in [`src/loader.js`](src/loader.js), [`src/index.js`](src/index.js) and [`src/games/`](src/games/).
+- **webpack 5**, production mode ([`webpack.config.js`](webpack.config.js)). The minified loader and hashed
+  files under `dist/core/` ship without source maps.
 - **Bundled deps:** `marked 11.1.1` + `dompurify 3.4.17` (lockfile), statically imported, no runtime CDN
   imports. On `main` they are also written to `globalThis.marked` / `globalThis.DOMPurify` when the page has
   no copy of its own (`src/index.js:9–10`).
@@ -56,8 +56,15 @@ npm run build     # = webpack → dist/core/widget.<hash>.js (the widget), dist/
   ([`src/loader.js`](src/loader.js)); it fetches `dist/core/widget.<contenthash>.js` once the host page has painted its
   first screen (LCP entry + viewport images or load event, at the latest 6 s), so the widget no longer competes with
   the page's LCP. Core files are immutable and **never deleted by a build** (`clean.keep`): a cached loader must
-  find its core. A rollback restores a full `bundle.js` but keeps `dist/core/`. The portal Design preview
+  find its core. A rollback restores the previous `bundle.js` and keeps all of `dist/core/`. The portal Design preview
   (`widgetSandbox.js`) follows the loader to the core. Measurements: `../outputs/widget-seo-speed-2026-12-08/`.
+- **Cache plugins (2026-12-12).** Webpack writes the absolute GitHub Pages core URL into the loader.
+  WP Rocket may copy just `bundle.js` to the page's own cache, so resolving the core relative to
+  `document.currentScript.src` would give a 404. The dev sync sets `WIDGET_ASSET_BASE` to the box's
+  `/widget/` URL. Leave it unset for release builds. When a site still serves an old copy after a
+  deploy, refresh its minified JS and page caches. WP Rocket may delay scripts until interaction.
+  The host needs inline `content-visibility: visible` so lazy rendering cannot position the fixed
+  launcher and window relative to the host's zero-sized box.
 - **Closed launcher on touch devices (from 2026-12-08):** where `(hover: hover)` is false, the default bubble icon and the
   unread badge are drawn once into bitmaps at the screen's resolution (`drawBubbleBitmap`, `layoutUnreadBadge`), at the
   exact spot of the hidden SVG: iPhone Safari redraws inline SVG in the fixed launcher while its toolbar slides and the
@@ -69,10 +76,13 @@ npm run build     # = webpack → dist/core/widget.<hash>.js (the widget), dist/
   copies the working tree to the box, points it at the dev API and rebuilds; the bundle is then served at
   `https://srv1765521.hstgr.cloud/widget/bundle.js` (see [`../DEPLOYMENT-dev.md`](../DEPLOYMENT-dev.md)).
   The widget is not on Mutagen.
+- **Loader regression test.** After the local build and dev sync, set `WIDGET_TEST_BOT_ID` to a dev
+  agent and run `node --test tests/loader-cache.test.cjs` here (uses the portal's Playwright and Chromium).
+  It checks the release URL locally and opens the dev widget on a simulated optimized page at two widths.
 - `dist/index.html` and [`test.html`](test.html) call the **production** API (hardcoded URLs, fixed bot ids);
   `test.html` even loads the live bundle. Use them for layout checks only.
 - **Deploy** (after approval): commit `dist/` (bundle.js and the new core file) built from the committed source, push `main`. GitHub
-  Pages needs minutes to propagate; every customer gets it at once.
+  Pages needs minutes to propagate. A site's optimization cache can hold a copy longer.
 
 ---
 
@@ -160,7 +170,7 @@ localStorage blocked these fall back to sessionStorage.
 
 ## Known traps
 
-- **No tests, no source map, no SRI on `main`.** A bad push ships instantly to every non-Webflow customer.
+- **No CI, source map or SRI on `main`.** A bad push ships instantly to every non-Webflow customer.
 - **`src/widget.css` is dead** (runtime CSS is a template string in `index.js`).
 - **`src/home|about|services|contact.html`** are leftover demo pages, unused.
 - **Hardcoded backend URLs**: no per-customer staging; the dev box rewrites them with `sed` at sync time.

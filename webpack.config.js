@@ -17,6 +17,8 @@ const HtmlWebpackPlugin = require('html-webpack-plugin');
 const CopyWebpackPlugin = require('copy-webpack-plugin');
 
 const DIST = path.resolve(__dirname, 'dist');
+// The dev box sets its own directory when it builds against the dev API.
+const ASSET_BASE = process.env.WIDGET_ASSET_BASE || 'https://robert-kloepsch.github.io/ultimo-bots-widget/dist/';
 // When the core build is done, its file name is kept here for the loader build.
 let coreFile = null;
 
@@ -65,9 +67,9 @@ const loader = {
   target: ['web', 'es5'],
   plugins: [
     new webpack.DefinePlugin({
-      __ULTIMO_CORE_FILE__: webpack.DefinePlugin.runtimeValue(() => {
+      __ULTIMO_CORE_URL__: webpack.DefinePlugin.runtimeValue(() => {
         if (!coreFile) throw new Error('core build missing');
-        return JSON.stringify(coreFile);
+        return JSON.stringify(new URL(coreFile, ASSET_BASE).href);
       }, true),
       __ULTIMO_START__: JSON.stringify(START),
     }),

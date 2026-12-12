@@ -21,8 +21,9 @@
 (function () {
   var w = window;
   var d = document;
-  var CORE = __ULTIMO_CORE_FILE__; // e.g. "core/widget.0123456789.js", set by webpack.config.js
-  var DEFAULT_BASE = 'https://robert-kloepsch.github.io/ultimo-bots-widget/dist/';
+  // WP Rocket can copy bundle.js into a site's cache without copying core/.
+  // Keep the build's absolute URL even when currentScript points at that copy.
+  var CORE_URL = __ULTIMO_CORE_URL__;
   var START = __ULTIMO_START__; // 'settled' (default) | 'load' | 'lcp': build-time switch, the last two only for measurements
   var CAP_MS = 6000; // a page whose load event comes later still gets its widget by then
 
@@ -33,8 +34,6 @@
   }
   w.__ultimoBotsLoader = 1;
 
-  var src = me && me.src && /^https?:/i.test(me.src) ? me.src : '';
-  var base = src ? src.replace(/[^/?#]*(?:[?#].*)?$/, '') : DEFAULT_BASE;
   var attrs = [];
   if (me && me.attributes) {
     for (var i = 0; i < me.attributes.length; i++) {
@@ -48,7 +47,7 @@
     if (started) return;
     started = true;
     var s = d.createElement('script');
-    s.src = base + CORE;
+    s.src = CORE_URL;
     s.async = true;
     try { s.fetchPriority = 'low'; } catch (e) { /* older browsers */ }
     for (var j = 0; j < attrs.length; j++) s.setAttribute(attrs[j][0], attrs[j][1]);
