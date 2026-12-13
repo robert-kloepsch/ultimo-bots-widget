@@ -103,6 +103,15 @@ test('visitor chat history', async t => {
         return [icon.fill, icon.fillOpacity, getComputedStyle(el).backgroundColor];
       });
       const selected = ['rgb(64, 64, 64)', '1', 'rgba(0, 0, 0, 0)'];
+      const hover = 'rgb(240, 241, 245)';
+      const checkSelected = async button => {
+        if (!hosted) await page.mouse.move(0, 0);
+        assert.deepEqual(await thumbStyle(button), selected);
+        if (!hosted) {
+          await button.hover();
+          assert.deepEqual(await thumbStyle(button), [selected[0], '1', hover]);
+        }
+      };
       const input = page.locator('.saicf-f-input');
       const savedVote = (rating, reason = '') => page.waitForFunction(([k, r, text]) =>
         JSON.parse(localStorage.getItem(k) || '[]').some(m =>
@@ -114,12 +123,12 @@ test('visitor chat history', async t => {
       if (hosted) assert.ok((await up.boundingBox()).width >= 44);
       await up.click();
       await savedVote(1);
-      assert.deepEqual(await thumbStyle(up), selected);
+      await checkSelected(up);
       assert.equal(log.votes[0].session_id, await key(page, session));
       assert.equal(log.votes[0].id, 44);
       await down.click();
       await savedVote(-1);
-      assert.deepEqual(await thumbStyle(down), selected);
+      await checkSelected(down);
       assert.equal((await thumbStyle(up))[0], 'none');
       assert.equal(await up.getAttribute('aria-pressed'), 'false');
       assert.equal(await down.getAttribute('aria-pressed'), 'true');
@@ -141,6 +150,7 @@ test('visitor chat history', async t => {
       if (!hosted) {
         for (const control of [up, down, page.locator('.saicf-f-explain')]) {
           await control.hover();
+          assert.equal(await control.evaluate(el => getComputedStyle(el).backgroundColor), hover);
           assert.deepEqual(await feedbackGaps(), [4, 4]);
         }
       }
@@ -165,6 +175,78 @@ test('visitor chat history', async t => {
       assert.equal(await up.getAttribute('aria-pressed'), 'false');
       assert.deepEqual(log.errors, []);
     });
+
+    for (const width of [390, 1280]) {
+      await t.test((hosted ? 'hosted' : 'widget') + ' · feedback editor at ' + width, async t => {
+        const { page, launch, log } = await setup(t, hosted, width, 'en-GB');
+        const rows = Array.from({ length: 26 }, (_, i) => [
+          { kind: 'message', sender: 'user', text: 'Question ' + i },
+          { kind: 'message', sender: 'bot', text: 'Reply ' + i, feedback: {
+            id: i + 1, sent: new Date().toISOString(), proof: (i + 1).toString(16).padStart(64, '0'),
+            rating: i === 12 ? -1 : 0, reason: '',
+          } },
+        ]).flat();
+        await set(page, { [session]: 'ratings', [transcript]: JSON.stringify(rows), [active]: String(Date.now()) });
+        await page.reload();
+        await launch(page);
+        const feedback = page.locator('.saicf-feedback');
+        const editor = page.locator('.saicf-f-editor:visible');
+        const field = editor.locator('textarea');
+        const visibleWithGap = async gap => {
+          await editor.waitFor();
+          await page.waitForFunction(([el, min]) => {
+            const box = el.getBoundingClientRect();
+            const chat = el.closest('.saicf-chat-body, .chat-body').getBoundingClientRect();
+            const bottom = Math.min(chat.bottom, visualViewport.offsetTop + visualViewport.height);
+            return box.top >= chat.top && bottom - box.bottom >= min - 1;
+          }, [await editor.elementHandle(), gap]);
+        };
+        // The newest answer sits at the bottom after a reload.
+        await feedback.last().locator('.saicf-f-down').click();
+        await visibleWithGap(16);
+        await editor.locator('.saicf-f-skip').click();
+        await feedback.last().getByRole('button', { name: 'Add a reason' }).click();
+        await visibleWithGap(16);
+        assert.ok(await field.evaluate(el => el.matches(':focus')));
+        const size = await field.evaluate(el => {
+          const css = getComputedStyle(el);
+          const lines = (el.clientHeight - parseFloat(css.paddingTop) - parseFloat(css.paddingBottom)) / parseFloat(css.lineHeight);
+          return { lines, resize: css.resize, height: el.clientHeight };
+        });
+        assert.equal(size.resize, 'none');
+        assert.ok(Math.abs(size.lines - 2) < 0.05, 'exactly two text lines fit');
+        await field.fill('First\nSecond\nThird\nFourth');
+        assert.equal(await field.evaluate(el => el.clientHeight), size.height);
+        assert.ok(await field.evaluate(el => el.scrollHeight > el.clientHeight));
+        if (width < 500) {
+          // An overlay keyboard can shrink only the visual viewport.
+          await page.evaluate(() => {
+            Object.defineProperty(visualViewport, 'height', { configurable: true, value: 490 });
+            visualViewport.dispatchEvent(new Event('resize'));
+          });
+          await visibleWithGap(16);
+          await editor.locator('.saicf-f-save').tap();
+          await editor.waitFor({ state: 'hidden', timeout: 3000 });
+          assert.equal(log.votes.at(-1).reason, 'First\nSecond\nThird\nFourth');
+          await page.evaluate(() => {
+            delete visualViewport.height;
+            visualViewport.dispatchEvent(new Event('resize'));
+          });
+          await feedback.last().getByRole('button', { name: 'Edit reason' }).click();
+          await page.setViewportSize({ width, height: 490 });
+          await visibleWithGap(16);
+        }
+        await field.press('Escape');
+        const earlier = feedback.nth(12).locator('.saicf-f-explain');
+        await earlier.evaluate(el => el.scrollIntoView({ block: 'end' }));
+        const hostY = await page.evaluate(() => window.scrollY);
+        await earlier.click();
+        await visibleWithGap(48);
+        assert.equal(await page.evaluate(() => window.scrollY), hostY);
+        assert.ok(await feedback.nth(12).locator('textarea').evaluate(el => el.matches(':focus')));
+        assert.deepEqual(log.errors, []);
+      });
+    }
 
     await t.test((hosted ? 'hosted' : 'widget') + ' · first visit, switching, unread, removal', async t => {
       const { page, log, launch, send, input, click } = await setup(t, hosted, hosted ? 390 : 320);

@@ -76,9 +76,7 @@ export function mountAnswerFeedback(root, { answer, botId, sessionId, api, onSav
       const rating = desired.rating === value ? 0 : value;
       input.value = '';
       editor.hidden = rating !== -1;
-      if (!editor.hidden) {
-        requestAnimationFrame(() => editor.scrollIntoView({ block: 'nearest' }));
-      }
+      if (!editor.hidden) scheduleReveal();
       submit(rating, '');
     });
     el.setAttribute('aria-label', label);
@@ -99,7 +97,7 @@ export function mountAnswerFeedback(root, { answer, botId, sessionId, api, onSav
     input.value = desired.reason || '';
     editor.hidden = false;
     paint();
-    input.focus();
+    input.focus({ preventScroll: true });
   });
   const editor = element(root, 'div', 'editor');
   editor.hidden = true;
@@ -108,6 +106,47 @@ export function mountAnswerFeedback(root, { answer, botId, sessionId, api, onSav
   input.maxLength = 500;
   input.placeholder = prompt;
   input.setAttribute('aria-label', prompt);
+  // Scroll only the transcript, just enough to show this answer's entire form.
+  function revealEditor() {
+    if (editor.hidden || !editor.isConnected) return stopTracking();
+    const chat = editor.closest('.saicf-chat-body, .chat-body');
+    if (!chat) return;
+    const bounds = chat.getBoundingClientRect();
+    const viewport = window.visualViewport;
+    // Some mobile browsers overlay the keyboard without shrinking the chat.
+    const bottom = viewport ? Math.min(bounds.bottom, viewport.offsetTop + viewport.height) : bounds.bottom;
+    const covered = bounds.bottom - bottom;
+    editor.style.marginBottom = covered ? (10 + covered) + 'px' : '';
+    const box = editor.getBoundingClientRect();
+    const overflow = box.bottom - bottom;
+    // Leave room for the floating jump-to-latest button below older answers.
+    const below = chat.scrollHeight - chat.clientHeight - chat.scrollTop - overflow;
+    const room = bottom - Math.max(bounds.top, viewport?.offsetTop || 0) - box.height;
+    const gap = Math.min(below >= 56 ? 48 : 16, Math.max(0, room));
+    if (overflow + gap > 0) {
+      chat.scrollBy({
+        top: Math.ceil(overflow + gap),
+        behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+      });
+    }
+  }
+  function scheduleReveal() {
+    requestAnimationFrame(revealEditor);
+  }
+  function stopTracking() {
+    window.visualViewport?.removeEventListener('resize', scheduleReveal);
+    editor.style.removeProperty('margin-bottom');
+  }
+  editor.addEventListener('focusin', () => {
+    scheduleReveal();
+    window.visualViewport?.addEventListener('resize', scheduleReveal);
+  });
+  editor.addEventListener('focusout', () => {
+    // Keep the button under the finger between textarea blur and the tap's click.
+    requestAnimationFrame(() => {
+      if (!editor.matches(':focus-within')) stopTracking();
+    });
+  });
   input.oninput = () => { save.disabled = !input.value.trim() && !desired.reason; };
   const actions = element(editor, 'div', 'actions');
   function dismiss() {
@@ -173,7 +212,7 @@ export function mountAnswerFeedback(root, { answer, botId, sessionId, api, onSav
     } finally { writing = false; }
   }
   paint();
-  return () => { clocks.delete(clock); root.replaceChildren(); };
+  return () => { stopTracking(); clocks.delete(clock); root.replaceChildren(); };
 }
 
 export const feedbackStyle = `
@@ -191,10 +230,10 @@ export const feedbackStyle = `
 .saicf-feedback button[aria-pressed=true]{color:#404040}
 .saicf-feedback button[aria-pressed=true] svg{fill:currentColor}
 .saicf-feedback button:focus-visible{outline:2px solid currentColor;outline-offset:1px}
-@media(hover:hover){.saicf-feedback button:enabled:hover:not([aria-pressed=true]){background:#f0f1f5;color:#252833}}
+@media(hover:hover){.saicf-feedback button:where(:enabled:hover){background:#f0f1f5;color:#252833}}
 .saicf-f-editor{width:min(100%,350px);margin:5px 0 10px;border-radius:var(--saicf-button-radius,10px);padding:9px;border:1px solid #dadde4;background:white;box-sizing:border-box}
 .saicf-f-editor:focus-within{border-color:#9295a2}
-.saicf-f-editor .saicf-f-input{font:inherit;font-size:14px;line-height:1.4;color:#24252c;background:none;text-align:left;display:block;box-sizing:border-box;padding:3px;margin:0;border:0;width:100%;resize:vertical;min-height:44px;max-height:140px;outline:none}
+.saicf-f-editor .saicf-f-input{font:inherit;font-size:14px;line-height:1.4;color:#24252c;background:none;text-align:left;display:block;box-sizing:border-box;padding:3px;margin:0;border:0;width:100%;resize:none;overflow-y:auto;outline:none}
 .saicf-f-actions{justify-content:flex-end;gap:6px;margin-top:4px}
 .saicf-feedback .saicf-f-save{background:#24252c;color:white;padding:0 12px}
 .saicf-feedback .saicf-f-save:enabled:hover{background:#393b45;color:#fff}
