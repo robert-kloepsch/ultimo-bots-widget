@@ -203,6 +203,19 @@ export function createChatArchive({ botId, keys, get, set, remove, generateId, a
     chat.unread = 0;
     return swap(chat) ? { id, ack: replies.map(m => m.id) } : null;
   }
+  // A vote can finish after switching chats. Patch just this reply in its
+  // original snapshot without reordering the list or resetting the idle timer.
+  function rememberFeedback(id, answer) {
+    const active = selected() === id;
+    const rows = active ? [] : archived();
+    const row = rows.find(chat => chat.id === id);
+    const items = parse(active ? get(keys.history) : row?.history, []);
+    const message = Array.isArray(items) && items.find(m => m.feedback?.proof === answer.proof);
+    if (!message) return;
+    message.feedback = answer;
+    if (active) put(keys.history, JSON.stringify(items));
+    else { row.history = JSON.stringify(items); writeArchive(rows); }
+  }
   function discard(id) {
     const active = id === selected();
     const rows = archived();
@@ -221,7 +234,7 @@ export function createChatArchive({ botId, keys, get, set, remove, generateId, a
     return true;
   }
   return {
-    begin, list, open, discard, selected, refresh, metadata, lateHeartbeat,
+    begin, list, open, discard, selected, refresh, metadata, lateHeartbeat, rememberFeedback,
     changed: () => update({ updated: Date.now() }),
     incoming: (agent, read, count = 1) => update({
       agent: agent || metadata().agent,

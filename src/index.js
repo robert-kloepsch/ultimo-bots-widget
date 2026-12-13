@@ -4,6 +4,7 @@ import DOMPurify from 'dompurify';
 import { createChatArchive, pageStorage } from './chatArchive';
 import { chatIcons, mountChatHistory } from './chatHistoryView';
 import { chatCornerFactor, chatHistoryStyle } from './chatHistoryStyle';
+import { feedbackStyle, mountAnswerFeedback, readFeedback } from './answerFeedback';
 
 // Bundled, version-pinned (package.json) — the Webflow Marketplace requires
 // the shipped artifact to be self-contained: no runtime CDN imports. The
@@ -3407,6 +3408,7 @@ async function initializeChatWidget() {
       --saicf-status-rgb: ${statusAccentRgb};
     }
     ${chatHistoryStyle}
+    ${feedbackStyle}
     .saicf-config-spinner {
       color: ${themeColor};
     }
@@ -6932,7 +6934,7 @@ function toggleMenu(open) {
     const url =
       `https://portal.ultimo-bots.com/api/chatbot_response?` +
       `user_input=${encodeURIComponent(message)}` +
-      `&session_id=${sessionId}&bot_id=${botId}&language=english${fileParam}${pageContextParams()}`;
+      `&session_id=${sessionId}&bot_id=${botId}&language=english&answer_feedback=1${fileParam}${pageContextParams()}`;
 
     const finish = () => {
       cancelAnswer = null;
@@ -6980,6 +6982,8 @@ function toggleMenu(open) {
       let firstChunk = true;
       let hasError = false;
       let finalized = false;
+      let feedback = null;
+      es.addEventListener('answer_feedback', e => { feedback = readFeedback(e); });
 
       const finalizeReply = () => {
         if (finalized) return;
@@ -6995,6 +6999,7 @@ function toggleMenu(open) {
           // No bot content — remove streaming placeholder without creating an empty bubble
           resetStreamingBotMessage();
         }
+        if (feedback && streamingBotRow) addFeedback(streamingBotRow, feedback);
         // An AI answer that arrives while the chat is closed counts as unread: the launcher badge goes up by one
         // (no preview card; cards are for messages from the team).
         if ((currentBotMessage || currentBotProducts) && !chatWindow.classList.contains('show')) {
@@ -8164,6 +8169,21 @@ function toggleMenu(open) {
     }
   }
 
+  function addFeedback(row, answer) {
+    const root = document.createElement('div');
+    root.className = 'saicf-feedback';
+    row.appendChild(root);
+    row.answerFeedback = answer;
+    const id = sessionId;
+    mountAnswerFeedback(root, {
+      answer, botId, sessionId: id, api: 'https://portal.ultimo-bots.com/api/',
+      onSaved(updated) {
+        row.answerFeedback = updated;
+        archive.rememberFeedback(id, updated);
+      },
+    });
+  }
+
   function saveChatHistory() {
     if (!sameConversation(sessionId)) return;
     // Walk chatBody in document order so message rows AND system notices
@@ -8183,6 +8203,7 @@ function toggleMenu(open) {
           text: bubble ? bubble.innerHTML : '',
           sender: el.dataset.sender,
         };
+        if (el.answerFeedback) item.feedback = el.answerFeedback;
         // Persist the product gallery (if any) so it survives a reload.
         if (el.dataset.products) {
           try { item.products = JSON.parse(el.dataset.products); } catch {}
@@ -8311,6 +8332,7 @@ function toggleMenu(open) {
         }
 
         chatBody.insertBefore(row, bottomSpacerEl);
+        if (msg.sender === 'bot' && msg.feedback) addFeedback(row, msg.feedback);
       } catch (err) {
         console.warn('Skipping one saved chat item:', err);
       }

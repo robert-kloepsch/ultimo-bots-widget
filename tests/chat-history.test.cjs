@@ -29,7 +29,7 @@ test('visitor chat history', async t => {
     const context = await browser.newContext({ viewport: { width, height: 810 }, locale,
       isMobile: width < 500, hasTouch: width < 500 });
     t.after(() => context.close());
-    const log = { heartbeats: [], disconnects: [], acks: [], errors: [], replies: {}, slow: null };
+    const log = { heartbeats: [], disconnects: [], acks: [], errors: [], replies: {}, slow: null, votes: [] };
     await context.routeWebSocket(/.*/, () => {});
     await context.route('**/*', async route => {
       const request = route.request();
@@ -57,9 +57,19 @@ test('visitor chat history', async t => {
       }
       if (pathname.includes('/live/ack/')) log.acks.push(body);
       if (pathname.endsWith('/live/disconnect')) log.disconnects.push(body);
-      if (pathname.endsWith('/chatbot_response')) return route.fulfill({
-        contentType: 'text/event-stream', headers, body: 'data: Gerne!\n\nevent: end\ndata: ok\n\n',
-      });
+      if (pathname.includes('/answer-feedback/')) {
+        log.votes.push(body);
+        if (log.latency) await delay(log.latency);
+        if (log.failVote) return route.fulfill({ status: 403, headers });
+        return reply({ rating: body.rating });
+      }
+      if (pathname.endsWith('/chatbot_response')) {
+        const optedIn = new URL(request.url()).searchParams.get('answer_feedback') === '1';
+        const feedback = log.receipt && optedIn
+          ? 'event: answer_feedback\ndata: ' + JSON.stringify(log.receipt) + '\n\n' : '';
+        return route.fulfill({ contentType: 'text/event-stream', headers,
+          body: 'data: Gerne!\n\n' + feedback + 'event: end\ndata: ok\n\n' });
+      }
       return reply({});
     });
     const page = await context.newPage();
@@ -82,6 +92,80 @@ test('visitor chat history', async t => {
   }
 
   for (const hosted of [false, true]) {
+    await t.test((hosted ? 'hosted mobile' : 'widget desktop') + ' · answer feedback', async t => {
+      const { page, log, launch, send } = await setup(t, hosted, hosted ? 390 : 1280);
+      assert.equal(await page.locator('.saicf-feedback').count(), 0);
+      log.receipt = { id: 44, sent: new Date().toISOString(), proof: 'a'.repeat(64) };
+      await send('Lieferung');
+      const up = page.locator('.saicf-f-up'), down = page.locator('.saicf-f-down');
+      const thumbStyle = button => button.evaluate(el => {
+        const icon = getComputedStyle(el.querySelector('path'));
+        return [icon.fill, icon.fillOpacity, getComputedStyle(el).backgroundColor];
+      });
+      const selected = ['rgb(64, 64, 64)', '1', 'rgba(0, 0, 0, 0)'];
+      const input = page.locator('.saicf-f-input');
+      const savedVote = (rating, reason = '') => page.waitForFunction(([k, r, text]) =>
+        JSON.parse(localStorage.getItem(k) || '[]').some(m =>
+          m.feedback?.id === 44 && m.feedback.rating === r && m.feedback.reason === text),
+      [transcript, rating, reason]);
+      const time = page.locator('time.saicf-f-clock');
+      assert.equal(await time.textContent(), 'Gerade eben');
+      assert.ok(await time.getAttribute('title'));
+      if (hosted) assert.ok((await up.boundingBox()).width >= 44);
+      await up.click();
+      await savedVote(1);
+      assert.deepEqual(await thumbStyle(up), selected);
+      assert.equal(log.votes[0].session_id, await key(page, session));
+      assert.equal(log.votes[0].id, 44);
+      await down.click();
+      await savedVote(-1);
+      assert.deepEqual(await thumbStyle(down), selected);
+      assert.equal((await thumbStyle(up))[0], 'none');
+      assert.equal(await up.getAttribute('aria-pressed'), 'false');
+      assert.equal(await down.getAttribute('aria-pressed'), 'true');
+      await input.fill('  Lieferdatum fehlt  ');
+      await page.locator('.saicf-f-save').click();
+      await savedVote(-1, 'Lieferdatum fehlt');
+      await page.reload();
+      await launch(page);
+      assert.equal(await down.getAttribute('aria-pressed'), 'true');
+      assert.deepEqual(await thumbStyle(down), selected);
+      await page.locator('.saicf-f-explain').click();
+      assert.equal(await input.inputValue(), 'Lieferdatum fehlt');
+      await page.locator('.saicf-f-skip').click();
+      const feedbackGaps = () => page.locator('.saicf-f-line button').evaluateAll(buttons => {
+        const rects = buttons.map(b => b.getBoundingClientRect());
+        return rects.slice(1).map((rect, i) => rect.left - rects[i].right);
+      });
+      assert.deepEqual(await feedbackGaps(), [4, 4]);
+      if (!hosted) {
+        for (const control of [up, down, page.locator('.saicf-f-explain')]) {
+          await control.hover();
+          assert.deepEqual(await feedbackGaps(), [4, 4]);
+        }
+      }
+      await down.click();
+      await savedVote(0);
+      assert.equal((await thumbStyle(down))[0], 'none');
+      assert.equal(await input.isVisible(), false);
+      assert.deepEqual(log.votes.map(v => v.rating), [1, -1, -1, 0]);
+      assert.equal(log.votes.at(-1).reason, '');
+      log.latency = 450;
+      await page.locator('.saicf-feedback').evaluate(el => {
+        el.querySelector('.saicf-f-up').click();
+        el.querySelector('.saicf-f-down').click();
+        el.querySelector('.saicf-f-down').click();
+      });
+      await savedVote(1);
+      await savedVote(0);
+      assert.deepEqual(log.votes.slice(-2).map(v => v.rating), [1, 0]);
+      log.failVote = true;
+      await up.click();
+      await page.locator('.saicf-f-status:not(:empty)').waitFor();
+      assert.equal(await up.getAttribute('aria-pressed'), 'false');
+      assert.deepEqual(log.errors, []);
+    });
+
     await t.test((hosted ? 'hosted' : 'widget') + ' · first visit, switching, unread, removal', async t => {
       const { page, log, launch, send, input, click } = await setup(t, hosted, hosted ? 390 : 320);
       assert.equal(await page.locator('.saicf-h-back').isVisible(), false);
