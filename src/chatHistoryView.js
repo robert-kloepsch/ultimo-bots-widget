@@ -101,6 +101,16 @@ export function mountChatHistory(root, { archive, color, foreground, onClose, on
   header.style.backgroundColor = create.style.backgroundColor = color;
   header.style.color = create.style.color = back.style.color = write.style.color = foreground;
   foot.append(status, create, hintNode);
+  // Reuse the chat's rendered branding, including its link and the option to show nothing.
+  const branding = panel.querySelector('.saicf-chat-footer > .saicf-powered-by, .chat-footer > .chat-powered-by')?.cloneNode(true);
+  if (branding) {
+    // Cloning preserves the markup but not the logo's error handler.
+    branding.querySelector('img')?.addEventListener('error', event => {
+      if (branding.textContent.trim()) event.target.remove();
+      else branding.remove();
+    }, { once: true });
+    foot.append(branding);
+  }
   screen.append(header, list, foot);
   root.append(screen);
   root.hidden = true;

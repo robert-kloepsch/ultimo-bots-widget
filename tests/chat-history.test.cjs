@@ -248,6 +248,36 @@ test('visitor chat history', async t => {
       });
     }
 
+    await t.test((hosted ? 'hosted' : 'widget') + ' · history follows the custom or hidden footer', async t => {
+      const label = 'Service & Beratung <Team>';
+      const url = 'https://example.org/support?lang=de&from=chat';
+      const own = { custom_branding_text: label, custom_branding_logo_path: dev + '/widget/cloud.png', custom_branding_url: url };
+      for (const branding of [own, {}]) {
+        const { page, send, click, log } = await setup(t, hosted, 320, 'en-US', { remove_powered_by: true, ...branding });
+        await send('Delivery');
+        await click('back');
+        const foot = page.locator('.saicf-h-foot');
+        const hint = foot.locator('.saicf-h-hint');
+        assert.equal(await hint.innerText(), 'Last 30 days in this browser');
+        assert.equal(await foot.getByText('Powered by Ultimo Bots').count(), 0);
+        if (branding === own) {
+          const link = foot.getByRole('link', { name: label });
+          assert.equal(await link.getAttribute('href'), url);
+          assert.equal(await link.getAttribute('target'), '_blank');
+          assert.equal(await link.locator('img').getAttribute('src'), own.custom_branding_logo_path);
+          const line = await hint.boundingBox();
+          assert.ok((await link.boundingBox()).y >= line.y + line.height);
+          assert.ok(await foot.evaluate(el => el.scrollWidth <= el.clientWidth));
+          await click('open');
+          await click('back');
+          assert.equal(await foot.locator('a').count(), 1);
+        } else {
+          assert.equal(await hint.evaluate(el => el.nextElementSibling === null), true);
+        }
+        assert.deepEqual(log.errors, []);
+      }
+    });
+
     await t.test((hosted ? 'hosted' : 'widget') + ' · first visit, switching, unread, removal', async t => {
       const { page, log, launch, send, input, click } = await setup(t, hosted, hosted ? 390 : 320);
       assert.equal(await page.locator('.saicf-h-back').isVisible(), false);
@@ -274,6 +304,16 @@ test('visitor chat history', async t => {
       await launch(page);
       const list = page.locator('.saicf-h-list');
       await list.getByText('Neue Antwort von Lea').waitFor();
+      const poweredBy = page.locator('.saicf-h-foot').getByRole('link', { name: 'Powered by Ultimo Bots' });
+      await poweredBy.waitFor();
+      if (!hosted) {
+        assert.equal(await poweredBy.getAttribute('href'), 'https://www.ultimo-bots.com');
+        await poweredBy.dispatchEvent('mousedown');
+      }
+      const tracking = new URL(await poweredBy.getAttribute('href'), page.url());
+      assert.equal(tracking.pathname, '/api/acquisition/powered-by');
+      assert.equal(tracking.searchParams.get('bot'), bot);
+      assert.equal(tracking.searchParams.get('from'), hosted ? 'chat_link' : 'widget');
       assert.equal(await list.locator('.saicf-h-row').count(), 2);
       assert.equal(await list.locator('.saicf-h-avatar, .saicf-h-open svg').count(), 0);
       assert.equal(await list.locator('.saicf-h-topic').first().innerText(), 'Liefertermin');

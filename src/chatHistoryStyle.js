@@ -80,6 +80,7 @@ export const chatHistoryStyle = `
 .saicf-h-create:hover{filter:brightness(.94)}
 .saicf-h-hint{display:flex;align-items:center;justify-content:center;gap:6px;font-size:12px;color:#656a76}
 .saicf-h-hint svg{width:14px;height:14px}
+.saicf-h-foot :is(.saicf-powered-by,.chat-powered-by){overflow-wrap:anywhere}
 .saicf-h-mask{position:absolute;inset:0;display:grid;align-items:end;background:#0c102752;z-index:4;overflow:auto}
 .saicf-h-sheet{display:grid;gap:10px;padding:23px 22px max(23px,env(safe-area-inset-bottom));background:white;border-radius:var(--saicf-window-radius) var(--saicf-window-radius) 0 0;overflow-wrap:anywhere}
 .saicf-h-question{font-size:18px;font-weight:600}
