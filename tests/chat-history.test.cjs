@@ -316,9 +316,14 @@ test('visitor chat history', async t => {
     });
   }
 
-  for (const [hosted, width, setting] of [[false, 1280, 50], [false, 1024, 0], [false, 320, 25], [true, 390, 25], [true, 1280, 50]]) {
+  for (const [hosted, width, setting, logo] of [
+    [false, 1280, 50, false], [false, 1024, 0, true], [false, 390, 50, false],
+    [false, 320, 25, true], [true, 390, 25, true], [true, 1280, 50, false],
+  ]) {
     await t.test((hosted ? 'hosted' : 'widget') + ' · stable window and corners at ' + width + 'px, setting ' + setting, async t => {
-      const { page, send, click, log } = await setup(t, hosted, width, 'de-DE', { widget_border_radius: setting });
+      const { page, send, click, log } = await setup(t, hosted, width, 'de-DE', {
+        widget_border_radius: setting, header_icon_path: logo ? dev + '/widget/cloud.png' : null,
+      });
       if (width === 1024) await page.setViewportSize({ width, height: 540 });
       const question = 'Kann ich meine Lieferadresse noch ändern?';
       await send(question);
@@ -333,13 +338,18 @@ test('visitor chat history', async t => {
       assert.equal(await radius(hosted ? '.chat-send-btn' : '.saicf-send-message'), control);
       const actions = header.locator('.saicf-h-nav');
       assert.equal(await actions.count(), hosted ? 3 : 4);
+      const back = await header.locator('.saicf-h-back').boundingBox();
+      const title = await header.locator(hosted ? '.chat-header-title' : '.saicf-chat-title').boundingBox();
+      const first = logo ? await header.locator('img').boundingBox() : title;
+      assert.equal(first.x, back.x + back.width, 'no extra gap after the back target');
+      if (logo) assert.equal(title.x - first.x - first.width, 8, 'keep the logo-to-title gap');
       const desktop = width >= 500;
       let previousRight = box.x;
       let highlightRight;
       let hover;
       for (const [i, button] of (await actions.all()).entries()) {
         const bounds = await button.boundingBox();
-        assert.deepEqual([bounds.width, bounds.height], [desktop && i > 0 ? 38 : 44, 44]);
+        assert.deepEqual([bounds.width, bounds.height], [i > 0 ? 38 : 44, 44]);
         assert.ok(bounds.x >= previousRight && bounds.x + bounds.width <= box.x + box.width);
         previousRight = bounds.x + bounds.width;
         if (desktop) await button.hover();
@@ -352,7 +362,7 @@ test('visitor chat history', async t => {
         assert.equal(corners, frame);
         assert.deepEqual(size, [33, 33]);
         const left = bounds.x + (bounds.width - size[0]) / 2;
-        if (i > 1) assert.equal(left - highlightRight, desktop ? 5 : 11);
+        if (i > 1) assert.equal(left - highlightRight, 5);
         highlightRight = left + size[0];
         if (desktop) {
           assert.notEqual(background, 'rgba(0, 0, 0, 0)');

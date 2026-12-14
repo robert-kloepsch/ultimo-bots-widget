@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="de">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Benachrichtigung beim Seitenwechsel · Ultimo Bots Devbox</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin: 0; color: #211e31; background: #f8f7fc; font: 16px/1.55 system-ui, sans-serif }
+  main { max-width: 590px; margin: clamp(40px, 13vh, 140px) auto; padding: 0 24px 140px }
+  small { color: #5616ea; font-weight: 650; letter-spacing: .04em }
+  h1 { font-size: clamp(30px, 7vw, 46px); letter-spacing: -.04em; line-height: 1.08; margin: 14px 0 20px }
+  a { display: inline-block; color: white; background: #5616ea; padding: 12px 20px; border-radius: 10px; font-weight: 600; text-decoration: none }
+  a:hover { background: #4313b6 }
+  p { margin: 18px 0 24px }
+  aside { font-size: 14px; color: #625d75; border-top: 1px solid #e1deec; margin-top: 36px; padding-top: 16px }
+</style>
+<main>
+  <small>Ultimo Bots · Devbox</small>
+  <h1>Seite 1</h1>
+  <a href="?seite=2">Zu Seite 2 →</a>
+  <p>Wechsle die Seite vor oder nach Ablauf der fünf Sekunden. Die rote „1“ an der Chatblase erscheint einmal und bleibt beim Wechsel sichtbar.</p>
+  <p>Öffne und schließe den Chat. Wechsle dann wieder die Seite. Die Begrüßung bleibt für diesen Besuch als gelesen markiert.</p>
+  <aside>Für einen neuen Durchlauf öffne den Link in einem frischen privaten Fenster.</aside>
+</main>
+<script>
+  if (new URLSearchParams(location.search).get('seite') === '2') {
+    document.querySelector('h1').textContent = 'Seite 2';
+    const link = document.querySelector('main a');
+    link.href = '?seite=1';
+    link.textContent = '← Zu Seite 1';
+    document.body.style.background = '#f1f6fc';
+  }
+</script>
+<div id="chat-widget-container" data-user-id="254e881c-1253-4ea3-abe2-9d1dfca85dcd"></div>
+<script src="/widget/bundle.js"></script>
+</html>

@@ -481,13 +481,19 @@ async function initializeChatWidget() {
   if (!botId) { console.error('User ID not found (data-user-id is missing)'); return; }
 
   const POPUP_KEY = `saicf-popup-seen-${botId}`;
+  const WELCOME_BADGE_KEY = `saicf-welcome-badge-${botId}`;
+  let welcomeTimer;
   let popUpSeen = false;
   try { popUpSeen = sessionStorage.getItem(POPUP_KEY) === '1'; } catch { /* storage blocked */ }
 
   function markPopUpSeen() {
     if (!popUpSeen) {
       popUpSeen = true;
-      try { sessionStorage.setItem(POPUP_KEY, '1'); } catch { /* storage blocked */ }
+      clearTimeout(welcomeTimer);
+      try {
+        sessionStorage.setItem(POPUP_KEY, '1');
+        sessionStorage.removeItem(WELCOME_BADGE_KEY);
+      } catch { /* storage blocked */ }
     }
   }
 
@@ -5911,7 +5917,10 @@ function toggleMenu(open) {
   });
   // Back from the back/forward cache: the page did not reload, so resume.
   window.addEventListener('pageshow', (event) => {
-    if (event.persisted && liveHeartbeatStarted) startHeartbeat();
+    if (!event.persisted) return;
+    if (liveHeartbeatStarted) startHeartbeat();
+    // A newer page may have shown the badge or opened the chat while this one was frozen.
+    if (popUpMessages && teaserReplacesPopUps()) restoreNotifications();
   });
 
   // ── Pause/resume on tab visibility change ──
@@ -6667,12 +6676,12 @@ function toggleMenu(open) {
   // badge until the chat is opened; the conversation itself is kept by the widget anyway.
   const UNREAD_KEY = `saicf-unread-${botId}`;
   let unreadAgentCount = 0;
-  try { unreadAgentCount = Math.max(0, parseInt(sessionStorage.getItem(UNREAD_KEY), 10) || 0); } catch (_e) { /* storage blocked */ }
   // Message field on + attention setting on: the welcome messages wait as unread ones (the badge counts them, normally
   // 1); opening the chat shows them as its first messages and clears the count (clearUnreadAgentMessages).
   let welcomeUnread = 0;
+  const welcomeCount = welcomeMessages.filter(m => String(m ?? '').trim()).length;
 
-  function updateUnreadBadge() {
+  function updateUnreadBadge(animate = true) {
     try {
       if (unreadAgentCount > 0) sessionStorage.setItem(UNREAD_KEY, String(unreadAgentCount));
       else sessionStorage.removeItem(UNREAD_KEY);
@@ -6683,7 +6692,7 @@ function toggleMenu(open) {
       const wasHidden = unreadBadge.classList.contains('hidden');
       if (wasHidden) unreadBadge.classList.remove('hidden');
       layoutUnreadBadge();
-      if (wasHidden) {
+      if (wasHidden && animate) {
         unreadBadge.classList.remove('pop');
         forceReflow(unreadBadge);
         unreadBadge.classList.add('pop');
@@ -6693,12 +6702,47 @@ function toggleMenu(open) {
     }
   }
 
-  function showWelcomeBadge() {
-    if (widgetOpenedOnce || popUpSeen) return;
-    const n = welcomeMessages.filter((m) => String(m ?? '').trim()).length;
-    if (!n) return; // no welcome message, nothing waits
-    welcomeUnread = n;
-    updateUnreadBadge();
+  function showWelcomeBadge(animate = true) {
+    if (widgetOpenedOnce || popUpSeen || !welcomeCount) return;
+    welcomeUnread = welcomeCount;
+    if (animate) {
+      try { sessionStorage.setItem(WELCOME_BADGE_KEY, 'shown'); } catch { /* storage blocked */ }
+    }
+    updateUnreadBadge(animate);
+  }
+
+  // One deadline per bot and tab. The deadline can pass during navigation,
+  // so only a badge actually shown before should skip its first animation.
+  function restoreNotifications() {
+    clearTimeout(welcomeTimer);
+    let tabUnread = unreadAgentCount;
+    let welcomeState = welcomeUnread ? 'shown' : null;
+    try {
+      popUpSeen = popUpSeen || sessionStorage.getItem(POPUP_KEY) === '1';
+      tabUnread = Math.max(0, parseInt(sessionStorage.getItem(UNREAD_KEY), 10) || 0);
+      welcomeState = sessionStorage.getItem(WELCOME_BADGE_KEY);
+    } catch { /* storage blocked */ }
+    unreadAgentCount = archive.metadata().unread ?? (showHistoryOnOpen ? 0 : tabUnread);
+    welcomeUnread = 0;
+    unreadBadge.classList.remove('pop');
+    updateUnreadBadge(false);
+
+    if (!popUpMessages || !welcomeCount || widgetOpenedOnce || popUpSeen) return;
+    const delay = Math.max(0, Number(popUpDelaySeconds) || 0) * 1000;
+    if (!teaserReplacesPopUps()) {
+      welcomeTimer = setTimeout(showPopUpSequentially, delay);
+      return;
+    }
+    if (welcomeState === 'shown') return showWelcomeBadge(false);
+    let due = Number(welcomeState);
+    if (!(due > 0 && due <= Date.now() + delay)) {
+      due = startTime + delay;
+      try { sessionStorage.setItem(WELCOME_BADGE_KEY, String(due)); } catch { /* page timer only */ }
+    }
+
+    const remaining = due - Date.now();
+    if (remaining > 0) welcomeTimer = setTimeout(showPopUpSequentially, remaining);
+    else showWelcomeBadge();
   }
 
   function showAgentMessagePopUp(content) {
@@ -6752,9 +6796,6 @@ function toggleMenu(open) {
     }
   }
 
-  if (popUpMessages) {
-    setTimeout(showPopUpSequentially, popUpDelaySeconds * 1000);
-  }
   // replies that arrived on an earlier page of this visit and were not read yet
   historyView = mountChatHistory(chatWindow.querySelector('.saicf-h-root'), {
     archive, color: themeColor, foreground: headerFontColor, onClose: closeChat,
@@ -6773,8 +6814,7 @@ function toggleMenu(open) {
       requestAnimationFrame(() => scrollToBottomHard());
     },
   });
-  unreadAgentCount = archive.metadata().unread || (showHistoryOnOpen ? 0 : unreadAgentCount);
-  if (unreadAgentCount || archive.archivedUnread()) updateUnreadBadge();
+  restoreNotifications();
   archive.refresh();
 
   function forceReflow(element) {

@@ -18,9 +18,13 @@ export const chatHistoryStyle = `
 .saicf-h-root *{box-sizing:border-box}
 .saicf-h-root button,.saicf-h-nav{appearance:none;display:flex;align-items:center;justify-content:center;gap:9px;background:none;padding:0;border:0;margin:0;cursor:pointer;color:inherit;font:inherit;letter-spacing:inherit;touch-action:manipulation}
 /* A 44px-tall target sits on the same 30px line as the title and logo. */
-.saicf-header-actions,.chat-header-actions{display:flex;align-items:center;position:relative;flex:none;margin-inline-end:-7px}
+.saicf-header-actions,.chat-header-actions{display:flex;align-items:center;position:relative;flex:none;margin-inline-end:-4px}
 .saicf-h-nav,.saicf-h-head .saicf-h-nav{width:44px;height:44px;flex:none;position:relative;margin-block:-7px;border-radius:var(--saicf-window-radius)}
-.saicf-h-back{margin-inline:-7px -2px}
+/* The back target already provides the space before the logo or title. Cancel the 8px flex gap here only. */
+.saicf-h-back{margin-inline:-7px -8px}
+/* Keep 5px between highlights and the last icon centered 25px from the edge on every screen. */
+:is(.saicf-header-actions,.chat-header-actions)>.saicf-h-nav{width:38px}
+.saicf-header-actions .saicf-menu,.chat-header-actions .chat-menu{right:4px}
 .saicf-h-nav:disabled,.saicf-h-clear:disabled{opacity:.5;cursor:default}
 /* Keep the 33px highlight and its scaled corners independent of hit width. */
 .saicf-h-nav,.saicf-h-more{position:relative;isolation:isolate}
@@ -29,10 +33,6 @@ export const chatHistoryStyle = `
   border-radius:inherit;transform:translate(-50%,-50%) scale(.75);
 }
 @media(hover:hover) and (pointer:fine){
-  /* Tighten only the right group. Keep its last icon centered 25px from the edge. */
-  .saicf-header-actions,.chat-header-actions{margin-inline-end:-4px}
-  :is(.saicf-header-actions,.chat-header-actions)>.saicf-h-nav{width:38px}
-  .saicf-header-actions .saicf-menu,.chat-header-actions .chat-menu{right:4px}
   /* Leave 3px clear on either side of the 1px divider. Keep the full row clickable. */
   .saicf-h-row:hover::after{
     content:"";position:absolute;inset:4px 0 3px;z-index:-1;pointer-events:none;
